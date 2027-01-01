@@ -760,7 +760,7 @@ function plural(n, one, two, few, many) {
 function profileScreen() {
   const mine = S.posts.filter(p => p.my);
   return `<div class="scroll">
-    <div class="cover" data-act="pickCover">${me().cover ? `<img src="${esc(me().cover)}" alt="">` : `<img src="cover-jasmine.jpg" alt="">`}
+    <div class="cover" data-act="pickCover">${me().cover ? `<img src="${esc(me().cover)}" alt="">` : `<img src="cover.svg" alt="">`}
       <span class="editdot">${ic('photo_camera')}</span></div>
     <div class="pwrap">
       <div class="pav" data-act="pickAvatar">${me().avatar ? `<img src="${esc(me().avatar)}" alt="">` : esc(me().name ? me().name[0] : 'م')}
