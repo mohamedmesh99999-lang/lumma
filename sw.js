@@ -1,5 +1,5 @@
 /* لمّة — service worker (app shell offline, API always live) */
-const V = 'lumma-web-v5';
+const V = 'lumma-web-v6';
 const SHELL = [
   './', 'index.html', 'app.css', 'web.css', 'app.js', 'sb.js', 'web.js', 'web-boot.js',
   'manifest.webmanifest', 'icons.js', 'icon.svg', 'cover.svg'
@@ -20,6 +20,8 @@ self.addEventListener('fetch', (e) => {
   const req = e.request;
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
+  // versioned URLs (?v=) are always fetched fresh so updates are never pinned in cache
+  if (url.search) return;
   // never cache the database / auth / storage
   if (url.hostname.endsWith('supabase.co')) return;
   if (url.origin !== location.origin) return;
