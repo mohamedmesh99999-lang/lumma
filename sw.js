@@ -1,8 +1,8 @@
 /* لمّة — service worker (app shell offline, API always live) */
-const V = 'lumma-web-v4';
+const V = 'lumma-web-v5';
 const SHELL = [
   './', 'index.html', 'app.css', 'web.css', 'app.js', 'sb.js', 'web.js', 'web-boot.js',
-  'manifest.webmanifest', 'icons.js'
+  'manifest.webmanifest', 'icons.js', 'icon.svg', 'cover.svg'
 ];
 
 self.addEventListener('install', (e) => {
