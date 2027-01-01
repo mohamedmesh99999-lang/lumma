@@ -1144,3 +1144,11 @@ img{display:block;max-width:100%}
 .rbot .rt{font-size:12.5px;line-height:1.7;opacity:.94}
 .rbot .rp{display:flex;align-items:center;gap:4px;font-size:11px;font-weight:700;margin-top:6px;opacity:.9}
 .rbot .rp .msym{font-size:14px}
+
+/* وضوح أزرار الريلز على الفيديو (١.٢.٢٨) */
+.reel::after{content:'';position:absolute;inset:auto 0 0 0;height:38%;pointer-events:none;z-index:1;
+  background:linear-gradient(to top,rgba(0,0,0,.62),rgba(0,0,0,0))}
+.rside,.rbot,.rsearch{z-index:4}
+.rbtn .msym,.rbtn svg{filter:drop-shadow(0 1px 3px rgba(0,0,0,.75))}
+.rbtn span{text-shadow:0 1px 4px rgba(0,0,0,.8)}
+.rav{box-shadow:0 2px 8px rgba(0,0,0,.45)}
