@@ -3,23 +3,23 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,maximum-scale=1">
-<meta name="theme-color" content="#1E4D3B">
-<meta name="description" content="لمّة — أهل مصر كلهم في مكان واحد">
-<meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="default">
-<meta name="apple-mobile-web-app-title" content="لمّة">
-<link rel="manifest" href="manifest.webmanifest">
-<link rel="icon" href="icon.svg" type="image/svg+xml">
-<link rel="apple-touch-icon" href="icon.svg">
+<meta name="theme-color" content="#FAF7F0">
 <title>لمّة</title>
-<link rel="stylesheet" href="leaflet.css">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cairo:wght@200..1000&display=swap">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,300,0..1,0&display=swap">
-<link rel="stylesheet" href="app.css?v=7">
-<link rel="stylesheet" href="web.css?v=7">
+<link rel="stylesheet" href="vendor/leaflet/leaflet.css">
+<link rel="stylesheet" href="app.css?v=9">
+<script>
+/* Top inset for the Android shell. The WebView returns, in dp, how much of the
+   page is drawn *under* the status bar (0 when the system already insets the
+   window). It is read before the body paints, so the header never jumps. */
+try {
+  var t = 0;
+  if (window.Android && window.Android.topInset) { t = parseFloat(window.Android.topInset()) || 0; }
+  if (t > 0) { document.documentElement.style.setProperty('--sat', t + 'px'); }
+} catch (e) {}
+</script>
+<link rel="stylesheet" href="web.css?v=9">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon.svg">
 </head>
 <body>
 <div id="netbar">مفيش نت — بنعرض آخر حاجة محفوظة</div>
@@ -27,14 +27,25 @@
 <div class="sheet" id="sheet"><div class="bg" data-act="closeSheet"></div><div class="panel" id="panel"></div></div>
 <div class="toast" id="toast"></div>
 <div class="sv" id="sv"></div>
-<div class="lb" id="lb" data-act="closeLightbox"><img alt=""><button class="lbx" data-act="closeLightbox">×</button></div>
+<div class="lbox" id="lb" data-act="closeLightbox"><img alt=""><button class="lbx" data-act="closeLightbox">×</button></div>
 <input type="file" id="picker" accept="image/*" style="display:none">
 <input type="file" id="vpicker" accept="video/*" style="display:none">
-<script src="web.js?v=7"></script>
-<script src="leaflet.js"></script>
-<script src="sb.js?v=7"></script>
-<script src="icons.js?v=7"></script>
-<script src="app.js?v=7"></script>
-<script src="web-boot.js?v=7"></script>
+<script src="vendor/leaflet/leaflet.js"></script>
+<script src="web.js?v=9"></script>
+<script src="sb.js?v=9"></script>
+<script src="icons.js?v=9"></script>
+<script src="app.js?v=9"></script>
+<script src="web-boot.js?v=9"></script>
+<script>
+/* Re-read the top inset once the page is laid out: the head script can run
+   before the WebView has its final size. */
+window.addEventListener('load', function () {
+  try {
+    var t = (window.Android && window.Android.topInset)
+      ? (parseFloat(window.Android.topInset()) || 0) : 0;
+    document.documentElement.style.setProperty('--sat', (t > 0 ? t : 0) + 'px');
+  } catch (e) {}
+});
+</script>
 </body>
 </html>
