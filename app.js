@@ -1081,10 +1081,13 @@ const DUAS = [
   { t: 'دعاء يا رب', by: 'المسجد الحرام', u: 'https://archive.org/download/DoaaYaRaf1/1.mp3' },
   { t: 'دعاء ختم القرآن', by: 'المسجد الحرام', u: 'https://archive.org/download/Do3a2KhatmQuran2013MasjidQodsOUJDA/do3a2%20khatm%20quran%202013%20-%20Masjid%20Qods%20OUJDA.mp3' }
 ];
-let musicQuery = '', musicTracks = [], musicBusy = false, musicTimer = null;
+let musicQuery = '', musicTracks = [], musicBusy = false, musicTimer = null, musicErr = false;
 
 function musicRows() {
   if (musicBusy) return `<div class="loading"><span class="spin"></span> بندور على الأغاني…</div>`;
+  if (musicErr && !musicTracks.length) {
+    return `<p class="mhint">مش قادرين نوصل لمكتبة الأغاني دلوقتي — جرّب تاني. الأدعية تحت شغالة عادي.</p>`;
+  }
   if (!musicTracks.length) {
     return musicQuery.trim().length > 1
       ? `<p class="mhint">مفيش نتايج لـ«${esc(musicQuery)}» — جرب اسم تاني</p>`
@@ -1101,17 +1104,17 @@ function paintMusic() { const box = $('#musres'); if (box) box.innerHTML = music
 async function searchTracks() {
   const q = musicQuery.trim();
   if (q.length < 2) { musicTracks = []; musicBusy = false; paintMusic(); return; }
-  musicBusy = true; paintMusic();
+  musicBusy = true; musicErr = false; paintMusic();
   try {
     const d = await jsonpGet('https://itunes.apple.com/search?media=music&country=eg&limit=12&term=' + encodeURIComponent(q));
     musicTracks = (d.results || []).filter(x => x && x.previewUrl).slice(0, 12)
       .map(x => ({ title: x.trackName || 'بدون اسم', artist: x.artistName || '', audio: x.previewUrl }));
-  } catch (e) { musicTracks = []; }
+  } catch (e) { musicTracks = []; musicErr = true; }
   musicBusy = false; paintMusic();
 }
 
 function composeMusicSheet() {
-  musicQuery = ''; musicTracks = []; musicBusy = false;
+  musicQuery = ''; musicTracks = []; musicBusy = false; musicErr = false;
   openSheet(`<h3>الموسيقى</h3>
     <div class="field"><div class="inp">${ic('search')}<input id="musq" placeholder="اكتب اسم الأغنية أو الفنان" autocomplete="off"></div></div>
     <div class="mres" id="musres">${musicRows()}</div>
