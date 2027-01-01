@@ -563,7 +563,7 @@ function userScreen() {
   else btn = `<button class="pbtn solid" data-act="addFriend" data-id="${esc(u.id)}">${ic('person_add')} أضفه صديق</button>
     <button class="pbtn line" data-act="openChat" data-id="${esc(u.id)}" data-name="${esc(u.name || '')}">${ic('chat_bubble')} رسالة</button>`;
   return `<div class="scroll">
-    <div class="cover"><img src="${esc(u.cover || 'cover-jasmine.jpg')}" alt=""></div>
+    <div class="cover"><img src="${esc(u.cover || 'cover.svg')}" alt=""></div>
     <div class="pwrap">
       <div class="pav">${u.avatar ? `<img src="${esc(u.avatar)}" alt="">` : esc((u.name || 'م').charAt(0))}</div>
       <div class="pname">${esc(u.name || 'عضو لمّة')} ${u.verified ? ic('verified', 'fill') : ''}</div>
