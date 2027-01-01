@@ -56,7 +56,7 @@
   }
 
   /* ---------- share: the web link, not the APK ---------- */
-  if (window.ACT) {
+  if (typeof ACT !== 'undefined') {
     ACT.shareApp = async function () {
       var text = 'لمّة — أهل مصر كلهم في مكان واحد. افتحها من هنا: ' + location.origin + location.pathname;
       try {
@@ -67,6 +67,32 @@
     };
     ACT.installApp = function () { window.lummaInstall(); };
   }
+
+
+  /* ---------- deep link: ?post=<id> يفتح البوست نفسه ---------- */
+  (function () {
+    var m = /[?&#]post=([A-Za-z0-9_%-]{8,})/.exec(location.search + location.hash);
+    if (!m) return;
+    var id = decodeURIComponent(m[1]);
+    var tries = 0;
+    var timer = setInterval(function () {
+      tries++;
+      var ready = window.SB && SB.loggedIn() && typeof window.lummaPost === 'function';
+      if (ready) {
+        clearInterval(timer);
+        window.lummaPost(id);
+        return;
+      }
+      if (tries > 60) clearInterval(timer);   /* ~30 ثانية وبعدها نسيب المستخدم في الهوم */
+    }, 500);
+  })();
+
+  /* ---------- لينكات البوست على الويب ---------- */
+  try {
+    window.postLink = function (id) {
+      return location.origin + location.pathname + '?post=' + encodeURIComponent(String(id));
+    };
+  } catch (e) {}
 
   /* ---------- service worker ---------- */
   if ('serviceWorker' in navigator) {
