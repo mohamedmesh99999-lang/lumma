@@ -77,6 +77,44 @@ const SB = (function () {
   }
 
   /* ---------- auth ---------- */
+  /* الدخول بالرقم: الرقم بيتحول لإيميل داخلي ثابت، والمستخدم بيشوف رقمه بس. */
+  const INTERNAL_DOMAIN = 'lumma.app';
+  function phoneToEmail(phone) {
+    return String(phone || '').replace(/[\s-]/g, '') + '@' + INTERNAL_DOMAIN;
+  }
+  async function phoneSignIn(phone, password) {
+    const r = await fetch(URL + '/auth/v1/token?grant_type=password', {
+      method: 'POST',
+      headers: { apikey: KEY, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: phoneToEmail(phone), password: password })
+    });
+    const txt = await r.text();
+    let j = {};
+    try { j = JSON.parse(txt); } catch (e) {}
+    if (!r.ok || !j.access_token) {
+      throw new Error(j.error_description || j.msg || j.error || ('HTTP ' + r.status));
+    }
+    setSession({
+      access_token: j.access_token,
+      refresh_token: j.refresh_token,
+      expires_at: Math.floor(Date.now() / 1000) + parseInt(j.expires_in || '3600', 10),
+      user: j.user || null
+    });
+    return S;
+  }
+  /* التسجيل بيمر على edge function لأن تأكيد الإيميل مقفول على المشروع. */
+  async function phoneSignUp(payload) {
+    const r = await fetch(URL + '/functions/v1/phone-auth', {
+      method: 'POST',
+      headers: { apikey: KEY, 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload || {})
+    });
+    const txt = await r.text();
+    let j = {};
+    try { j = JSON.parse(txt); } catch (e) {}
+    if (!r.ok || j.error) throw new Error(j.error || ('HTTP ' + r.status));
+    return j;
+  }
   async function signInWithIdToken(idToken) {
     const r = await fetch(URL + '/auth/v1/token?grant_type=id_token', {
       method: 'POST',
@@ -325,6 +363,15 @@ const SB = (function () {
     const rows = await req('/rest/v1/rpc/find_person', { method: 'POST', body: { q: text || '' } });
     return (rows || []).filter(r => r.id !== uid);
   }
+  /* Members to suggest when the friend list is empty. Best effort: RLS may
+     expose only a subset, so the caller renders whatever comes back. */
+  async function suggestPeople(limit) {
+    const uid = userId();
+    try {
+      const rows = await req('/rest/v1/profiles?select=id,name,gov,city,avatar&limit=' + (limit || 8));
+      return (rows || []).filter(r => r.id !== uid).slice(0, limit || 8);
+    } catch (e) { return []; }
+  }
   async function pushTo(to, body, link) {
     if (!to || !S || !S.access_token) return;
     try {
@@ -341,6 +388,12 @@ const SB = (function () {
   }
 
   /* ---------- messages ---------- */
+  async function inbox() {
+    const uid = userId();
+    if (!uid) return [];
+    return req('/rest/v1/messages?select=id,from_id,to_id,body,created_at,read_at&or=(from_id.eq.'
+      + uid + ',to_id.eq.' + uid + ')&order=created_at.desc&limit=200');
+  }
   async function messagesWith(otherId) {
     const uid = userId();
     return req('/rest/v1/messages?select=*&or=(and(from_id.eq.' + uid + ',to_id.eq.' + otherId +
@@ -405,7 +458,7 @@ const SB = (function () {
     handleCallback: handleCallback, loadUser: loadUser,
     signOut: signOut,
     ensureProfile: ensureProfile, updateProfile: updateProfile, getProfile: getProfile,
-    signInWithIdToken: signInWithIdToken,
+    signInWithIdToken: signInWithIdToken, phoneSignIn: phoneSignIn, phoneSignUp: phoneSignUp,
     refreshSession: refreshSession,
     saveProfile: updateProfile,
     feed: feed, feedPage: feedPage, createPost: createPost, deletePost: deletePost, reportPost: reportPost,
@@ -415,8 +468,8 @@ const SB = (function () {
     createCraftsman: createCraftsman, uploadImage: uploadImage, uploadVideo: uploadVideo, deleteAccount: deleteAccount,
     registerDevice: registerDevice,
     friendships: friendships, requestFriend: requestFriend, answerFriend: answerFriend,
-    removeFriend: removeFriend, profilesByIds: profilesByIds, searchPeople: searchPeople,
-    messagesWith: messagesWith, sendMessage: sendMessage, markMessagesRead: markMessagesRead,
+    removeFriend: removeFriend, profilesByIds: profilesByIds, searchPeople: searchPeople, suggestPeople,
+    messagesWith: messagesWith, inbox: inbox, sendMessage: sendMessage, markMessagesRead: markMessagesRead,
     userPosts: userPosts, unreadMessages: unreadMessages, pushTo: pushTo,
     liveStories: liveStories, addStory: addStory, deleteStory: deleteStory,
     nameFromSession: nameFromSession,
