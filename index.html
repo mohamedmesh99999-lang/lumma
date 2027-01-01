@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,maximum-scale=1">
+<meta name="theme-color" content="#1E4D3B">
+<meta name="description" content="لمّة — أهل مصر كلهم في مكان واحد">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="لمّة">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png" sizes="192x192">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<title>لمّة</title>
+<link rel="stylesheet" href="leaflet.css">
+<link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="web.css">
+</head>
+<body>
+<div id="netbar">مفيش نت — بنعرض آخر حاجة محفوظة</div>
+<div class="app" id="app"></div>
+<div class="sheet" id="sheet"><div class="bg" data-act="closeSheet"></div><div class="panel" id="panel"></div></div>
+<div class="toast" id="toast"></div>
+<div class="sv" id="sv"></div>
+<div class="lb" id="lb" data-act="closeLightbox"><img alt=""><button class="lbx" data-act="closeLightbox">×</button></div>
+<input type="file" id="picker" accept="image/*" style="display:none">
+<input type="file" id="vpicker" accept="video/*" style="display:none">
+<script src="web.js"></script>
+<script src="leaflet.js"></script>
+<script src="sb.js"></script>
+<script src="app.js"></script>
+<script src="web-boot.js"></script>
+</body>
+</html>
