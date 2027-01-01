@@ -1103,8 +1103,7 @@ async function searchTracks() {
   if (q.length < 2) { musicTracks = []; musicBusy = false; paintMusic(); return; }
   musicBusy = true; paintMusic();
   try {
-    const r = await fetch('https://itunes.apple.com/search?media=music&country=eg&limit=12&term=' + encodeURIComponent(q), { cache: 'no-store' });
-    const d = await r.json();
+    const d = await jsonpGet('https://itunes.apple.com/search?media=music&country=eg&limit=12&term=' + encodeURIComponent(q));
     musicTracks = (d.results || []).filter(x => x && x.previewUrl).slice(0, 12)
       .map(x => ({ title: x.trackName || 'بدون اسم', artist: x.artistName || '', audio: x.previewUrl }));
   } catch (e) { musicTracks = []; }
@@ -1143,9 +1142,10 @@ function composePeopleSheet() {
 let placeQuery = '', placeResults = [], placeBusy = false, placeTimer = null;
 let placeMap = null, placeMarker = null, placePick = { name: '', lat: null, lng: null };
 
-function osmJsonp(url) {
+/* JSONP عام: بيشتغل حتى لو البروكسي/الويب فيو شال هيدرز CORS. */
+function jsonpGet(url, param) {
   return new Promise(function (resolve, reject) {
-    const cb = 'lummaOsm' + Math.floor(Math.random() * 1e9);
+    const cb = 'lummaCb' + Math.floor(Math.random() * 1e9);
     const s = document.createElement('script');
     let done = false;
     function clean() {
@@ -1153,12 +1153,13 @@ function osmJsonp(url) {
       if (s.parentNode) s.parentNode.removeChild(s);
     }
     window[cb] = function (data) { done = true; clean(); resolve(data); };
-    s.src = url + (url.indexOf('?') > -1 ? '&' : '?') + 'json_callback=' + cb;
-    s.onerror = function () { if (done) return; clean(); reject(new Error('osm')); };
+    s.src = url + (url.indexOf('?') > -1 ? '&' : '?') + (param || 'callback') + '=' + cb;
+    s.onerror = function () { if (done) return; clean(); reject(new Error('jsonp')); };
     document.head.appendChild(s);
-    setTimeout(function () { if (done) return; clean(); reject(new Error('osm-timeout')); }, 9000);
+    setTimeout(function () { if (done) return; clean(); reject(new Error('jsonp-timeout')); }, 9000);
   });
 }
+function osmJsonp(url) { return jsonpGet(url, 'json_callback'); }
 function osmSearch(q) {
   return osmJsonp('https://nominatim.openstreetmap.org/search?format=jsonv2&countrycodes=eg&limit=6&accept-language=ar&q=' + encodeURIComponent(q))
     .then(rows => (rows || []).map(r => ({ name: r.display_name || r.name || '', lat: +r.lat, lng: +r.lon })));
