@@ -1,0 +1,424 @@
+/* ============================================================
+   لمّة — Supabase client (REST + auth, no SDK)
+   ============================================================ */
+const SB = (function () {
+  const URL = 'https://uryrlqohtbuxrcqqxffz.supabase.co';
+  const KEY = 'sb_publishable_8FRoLEvPL0mwrEZKsuz5KQ_7w_vPHtf';
+  const SKEY = 'lumma.session';
+
+  let S = null;
+  try { S = JSON.parse(localStorage.getItem(SKEY) || 'null'); } catch (e) { S = null; }
+
+  function setSession(s) {
+    S = s || null;
+    try { localStorage.setItem(SKEY, JSON.stringify(S)); } catch (e) {}
+  }
+  function session() { return S; }
+  function userId() { return S && S.user ? S.user.id : null; }
+  function email() { return S && S.user ? (S.user.email || '') : ''; }
+  function nameFromSession() {
+    if (!S || !S.user) return '';
+    const m = S.user.user_metadata || {};
+    return m.full_name || m.name || (m.email ? String(m.email).split('@')[0] : '');
+  }
+  function loggedIn() {
+    return !!(S && S.access_token && (!S.expires_at || Date.now() / 1000 < S.expires_at - 20));
+  }
+
+  let refreshing = null;
+  async function refreshSession() {
+    if (!S || !S.refresh_token) return false;
+    if (!refreshing) {
+      refreshing = (async () => {
+        try {
+          const r = await fetch(URL + '/auth/v1/token?grant_type=refresh_token', {
+            method: 'POST',
+            headers: { apikey: KEY, 'Content-Type': 'application/json' },
+            body: JSON.stringify({ refresh_token: S.refresh_token }),
+          });
+          const txt = await r.text();
+          if (!r.ok) return false;
+          const j = JSON.parse(txt);
+          if (!j.access_token) return false;
+          setSession({
+            access_token: j.access_token,
+            refresh_token: j.refresh_token || S.refresh_token,
+            expires_at: Math.floor(Date.now() / 1000) + parseInt(j.expires_in || '3600', 10),
+            user: j.user || (S && S.user) || null,
+          });
+          return true;
+        } catch (e) { return false; }
+        finally { refreshing = null; }
+      })();
+    }
+    return refreshing;
+  }
+
+  async function req(path, opt) {
+    opt = opt || {};
+    const doFetch = () => {
+      const h = Object.assign({ apikey: KEY, 'Content-Type': 'application/json' }, opt.headers || {});
+      if (opt.auth === false) h['Authorization'] = 'Bearer ' + KEY;
+      else if (S && S.access_token) h['Authorization'] = 'Bearer ' + S.access_token;
+      else h['Authorization'] = 'Bearer ' + KEY;
+      return fetch(URL + path, {
+        method: opt.method || 'GET',
+        headers: h,
+        body: opt.body != null ? JSON.stringify(opt.body) : undefined,
+      });
+    };
+    let r = await doFetch();
+    if (r.status === 401 && opt.auth !== false && S && S.refresh_token) {
+      if (await refreshSession()) r = await doFetch();
+    }
+    const txt = await r.text();
+    if (!r.ok) throw new Error(txt || ('HTTP ' + r.status));
+    return txt ? JSON.parse(txt) : null;
+  }
+
+  /* ---------- auth ---------- */
+  async function signInWithIdToken(idToken) {
+    const r = await fetch(URL + '/auth/v1/token?grant_type=id_token', {
+      method: 'POST',
+      headers: { apikey: KEY, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ provider: 'google', id_token: idToken })
+    });
+    const txt = await r.text();
+    if (!r.ok) throw new Error(txt || ('HTTP ' + r.status));
+    const j = JSON.parse(txt);
+    setSession({
+      access_token: j.access_token,
+      refresh_token: j.refresh_token,
+      expires_at: Math.floor(Date.now() / 1000) + parseInt(j.expires_in || '3600', 10),
+      user: j.user || null
+    });
+    return S;
+  }
+
+  function handleCallback(hash) {
+    // "#access_token=...&refresh_token=...&expires_in=3600&token_type=bearer"
+    const p = new URLSearchParams(String(hash || '').replace(/^#/, ''));
+    const at = p.get('access_token');
+    if (!at) return false;
+    setSession({
+      access_token: at,
+      refresh_token: p.get('refresh_token'),
+      expires_at: Math.floor(Date.now() / 1000) + parseInt(p.get('expires_in') || '3600', 10),
+      user: null,
+    });
+    return true;
+  }
+  async function loadUser() {
+    if (!loggedIn()) return null;
+    const u = await req('/auth/v1/user');
+    S.user = u;
+    setSession(S);
+    return u;
+  }
+  function signOut() { setSession(null); }
+
+  /* ---------- profile ---------- */
+  async function ensureProfile(gov, displayName) {
+    const id = userId();
+    if (!id) return null;
+    const nm = displayName || nameFromSession() || 'عضو لمّة';
+    const rows = await req('/rest/v1/profiles?select=id,name,gov,city,avatar,cover,verified&id=eq.' + encodeURIComponent(id));
+    if (rows && rows.length) return rows[0];
+    const ins = await req('/rest/v1/profiles', {
+      method: 'POST', headers: { Prefer: 'return=representation' },
+      body: [{ id: id, name: nm, gov: gov || null }],
+    });
+    return ins && ins[0] ? ins[0] : { id: id, name: nm, gov: gov || null };
+  }
+  async function updateProfile(patch) {
+    const id = userId();
+    if (!id) return null;
+    const r = await req('/rest/v1/profiles?id=eq.' + encodeURIComponent(id), {
+      method: 'PATCH', headers: { Prefer: 'return=representation' }, body: patch,
+    });
+    return r && r[0] ? r[0] : null;
+  }
+  async function getProfile() {
+    const id = userId();
+    if (!id) return null;
+    const r = await req('/rest/v1/profiles?select=id,name,gov,city,avatar,cover,verified&id=eq.' + encodeURIComponent(id));
+    return r && r[0] ? r[0] : null;
+  }
+
+  /* ---------- feed ---------- */
+  async function feedPage(limit, offset) {
+    const q = '/rest/v1/posts?select=*,reactions(user_id,label),comments(id,name,body,created_at,user_id)' +
+      '&order=created_at.desc&limit=' + (limit || 20) + '&offset=' + (offset || 0);
+    return req(q);
+  }
+  async function searchAds(text) {
+    const q = '/rest/v1/ads?select=*&order=created_at.desc&limit=60' +
+      (text ? '&title=ilike.*' + encodeURIComponent(text) + '*' : '');
+    return req(q);
+  }
+  async function deleteAd(id) {
+    return req('/rest/v1/ads?id=eq.' + encodeURIComponent(id), { method: 'DELETE' });
+  }
+  async function deleteMyUploads() {
+    const uid = userId();
+    if (!uid) return;
+    try {
+      const list = await req('/storage/v1/object/list/lumma', {
+        method: 'POST', body: { prefix: uid, limit: 100 },
+      });
+      const names = (list || []).map(o => o && o.name).filter(Boolean);
+      if (!names.length) return;
+      // walk one level deeper (uid/posts/<file>)
+      const all = [];
+      for (const n of names) {
+        if (/\.(jpg|png|jpeg)$/i.test(n)) { all.push(uid + '/' + n); continue; }
+        const sub = await req('/storage/v1/object/list/lumma', {
+          method: 'POST', body: { prefix: uid + '/' + n, limit: 200 },
+        });
+        (sub || []).forEach(o => { if (o && o.name) all.push(uid + '/' + n + '/' + o.name); });
+      }
+      if (all.length) {
+        await req('/storage/v1/object/lumma', { method: 'DELETE', body: { prefixes: all } });
+      }
+    } catch (e) {}
+  }
+  async function feed(limit) {
+    const q = '/rest/v1/posts?select=*,reactions(user_id,label),comments(id,name,body,created_at,user_id)' +
+      '&order=created_at.desc&limit=' + (limit || 40);
+    return req(q);
+  }
+  async function createPost(p) {
+    const r = await req('/rest/v1/posts', {
+      method: 'POST', headers: { Prefer: 'return=representation' }, body: [p],
+    });
+    return r && r[0];
+  }
+  async function reportPost(postId) {
+    const uid = userId();
+    if (!uid) throw new Error('auth');
+    return req('/rest/v1/reports', {
+      method: 'POST', headers: { Prefer: 'return=minimal' },
+      body: [{ post_id: postId, reporter_id: uid, reason: 'reported_from_app' }],
+    });
+  }
+
+  async function deletePost(id) {
+    return req('/rest/v1/posts?id=eq.' + encodeURIComponent(id), { method: 'DELETE' });
+  }
+  async function setReaction(postId, label) {
+    const uid = userId();
+    if (!uid) throw new Error('auth');
+    await req('/rest/v1/reactions?post_id=eq.' + encodeURIComponent(postId) + '&user_id=eq.' + encodeURIComponent(uid), { method: 'DELETE' });
+    if (!label) return;
+    await req('/rest/v1/reactions', {
+      method: 'POST', headers: { Prefer: 'resolution=merge-duplicates' },
+      body: [{ post_id: postId, user_id: uid, label: label }],
+    });
+  }
+  async function addComment(postId, body) {
+    const uid = userId();
+    if (!uid) throw new Error('auth');
+    return req('/rest/v1/comments', {
+      method: 'POST', headers: { Prefer: 'return=representation' },
+      body: [{ post_id: postId, user_id: uid, body: body }],
+    });
+  }
+
+  /* ---------- market ---------- */
+  async function ads() {
+    return req('/rest/v1/ads?select=*&order=created_at.desc&limit=60');
+  }
+  async function createAd(a) {
+    const r = await req('/rest/v1/ads', {
+      method: 'POST', headers: { Prefer: 'return=representation' }, body: [a],
+    });
+    return r && r[0];
+  }
+
+  /* ---------- craftsmen ---------- */
+  async function craftsmen() {
+    return req('/rest/v1/craftsmen?select=*&order=created_at.asc');
+  }
+  async function createCraftsman(c) {
+    const r = await req('/rest/v1/craftsmen', {
+      method: 'POST', headers: { Prefer: 'return=representation' }, body: [c],
+    });
+    return r && r[0];
+  }
+
+  /* ---------- storage (post / ad images) ----------
+     Images used to be stored as base64 inside the row. They now go to the
+     public "lumma" bucket and the row keeps only the URL. */
+  async function uploadVideo(dataUrl, folder) {
+    if (!dataUrl || String(dataUrl).indexOf('data:') !== 0) return null;
+    const m = /^data:(video\/[a-z0-9.+-]+);base64,(.*)$/i.exec(String(dataUrl));
+    if (!m) return null;
+    const mime = m[1];
+    const bin = atob(m[2]);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    const ext = /mp4/i.test(mime) ? 'mp4' : (/quicktime/i.test(mime) ? 'mov' : 'mp4');
+    const path = userId() + '/' + (folder || 'posts') + '/' + Date.now() + '.' + ext;
+    const r = await fetch(URL + '/storage/v1/object/lumma/' + path, {
+      method: 'POST',
+      headers: {
+        apikey: KEY,
+        Authorization: 'Bearer ' + (S && S.access_token ? S.access_token : KEY),
+        'Content-Type': mime,
+      },
+      body: bytes,
+    });
+    if (!r.ok) throw new Error('upload ' + r.status);
+    return URL + '/storage/v1/object/public/lumma/' + path;
+  }
+
+  async function uploadImage(dataUrl, folder) {
+    if (!dataUrl || String(dataUrl).indexOf('data:') !== 0) return null;
+    const m = /^data:(image\/[a-z0-9.+-]+);base64,(.*)$/i.exec(String(dataUrl));
+    if (!m) return null;
+    const mime = m[1];
+    const bin = atob(m[2]);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    const ext = /png/i.test(mime) ? 'png' : 'jpg';
+    const path = userId() + '/' + (folder || 'posts') + '/' + Date.now() + '.' + ext;
+    const r = await fetch(URL + '/storage/v1/object/lumma/' + path, {
+      method: 'POST',
+      headers: {
+        apikey: KEY,
+        Authorization: 'Bearer ' + (S && S.access_token ? S.access_token : KEY),
+        'Content-Type': mime,
+      },
+      body: bytes,
+    });
+    if (!r.ok) throw new Error(await r.text());
+    return URL + '/storage/v1/object/public/lumma/' + path;
+  }
+
+  /* ---------- friends ---------- */
+  async function friendships() {
+    const uid = userId();
+    return req('/rest/v1/friendships?select=*&or=(requester.eq.' + uid + ',addressee.eq.' + uid + ')');
+  }
+  async function requestFriend(toId) {
+    const uid = userId();
+    return req('/rest/v1/friendships', {
+      method: 'POST', headers: { Prefer: 'return=representation' },
+      body: [{ requester: uid, addressee: toId, status: 'pending' }],
+    });
+  }
+  async function answerFriend(id, accept) {
+    return req('/rest/v1/friendships?id=eq.' + encodeURIComponent(id), {
+      method: 'PATCH', headers: { Prefer: 'return=minimal' },
+      body: { status: accept ? 'accepted' : 'rejected' },
+    });
+  }
+  async function removeFriend(id) {
+    return req('/rest/v1/friendships?id=eq.' + encodeURIComponent(id), { method: 'DELETE' });
+  }
+  async function profilesByIds(ids) {
+    if (!ids || !ids.length) return [];
+    return req('/rest/v1/profiles?select=id,name,gov,city,avatar,cover&id=in.(' + ids.join(',') + ')');
+  }
+  async function searchPeople(text) {
+    const uid = userId();
+    const rows = await req('/rest/v1/rpc/find_person', { method: 'POST', body: { q: text || '' } });
+    return (rows || []).filter(r => r.id !== uid);
+  }
+  async function pushTo(to, body, link) {
+    if (!to || !S || !S.access_token) return;
+    try {
+      await fetch(URL + '/functions/v1/push', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          apikey: KEY,
+          Authorization: 'Bearer ' + S.access_token,
+        },
+        body: JSON.stringify({ to: to, body: body || '', link: link || '' }),
+      });
+    } catch (e) { /* الإشعار مش حرج */ }
+  }
+
+  /* ---------- messages ---------- */
+  async function messagesWith(otherId) {
+    const uid = userId();
+    return req('/rest/v1/messages?select=*&or=(and(from_id.eq.' + uid + ',to_id.eq.' + otherId +
+      '),and(from_id.eq.' + otherId + ',to_id.eq.' + uid + '))&order=created_at.asc&limit=200');
+  }
+  async function sendMessage(toId, body, img) {
+    const uid = userId();
+    return req('/rest/v1/messages', {
+      method: 'POST', headers: { Prefer: 'return=representation' },
+      body: [{ from_id: uid, to_id: toId, body: body || '', img: img || null }],
+    });
+  }
+  async function markMessagesRead(fromId) {
+    const uid = userId();
+    return req('/rest/v1/messages?from_id=eq.' + fromId + '&to_id=eq.' + uid + '&read_at=is.null', {
+      method: 'PATCH', headers: { Prefer: 'return=minimal' },
+      body: { read_at: new Date().toISOString() },
+    });
+  }
+
+  async function userPosts(id) {
+    return req('/rest/v1/posts?select=*,reactions(user_id,label),comments(id,name,body,created_at,user_id)&author=eq.' +
+      encodeURIComponent(id) + '&order=created_at.desc&limit=30');
+  }
+  async function unreadMessages() {
+    const uid = userId();
+    if (!uid) return [];
+    return req('/rest/v1/messages?select=*&to_id=eq.' + uid + '&read_at=is.null&order=created_at.desc&limit=30');
+  }
+
+  /* ---------- stories ---------- */
+  async function liveStories() {
+    return req('/rest/v1/stories?select=*&order=created_at.desc&limit=60');
+  }
+  async function addStory(obj) {
+    return req('/rest/v1/stories', { method: 'POST', headers: { Prefer: 'return=representation' }, body: [obj] });
+  }
+  async function deleteStory(id) {
+    return req('/rest/v1/stories?id=eq.' + encodeURIComponent(id), { method: 'DELETE' });
+  }
+
+  /* ---------- push tokens ---------- */
+  async function registerDevice(token) {
+    const uid = userId();
+    if (!uid || !token) return false;
+    await req('/rest/v1/device_tokens', {
+      method: 'POST',
+      headers: { Prefer: 'resolution=merge-duplicates' },
+      body: [{ user_id: uid, token: token, platform: 'android', updated_at: new Date().toISOString() }],
+    });
+    return true;
+  }
+
+  /* ---------- account ---------- */
+  async function deleteAccount() {
+    return req('/rest/v1/rpc/delete_my_account', { method: 'POST', body: {} });
+  }
+
+  return {
+    URL: URL, KEY: KEY,
+    session: session, userId: userId, email: email, loggedIn: loggedIn,
+    handleCallback: handleCallback, loadUser: loadUser,
+    signOut: signOut,
+    ensureProfile: ensureProfile, updateProfile: updateProfile, getProfile: getProfile,
+    signInWithIdToken: signInWithIdToken,
+    refreshSession: refreshSession,
+    saveProfile: updateProfile,
+    feed: feed, feedPage: feedPage, createPost: createPost, deletePost: deletePost, reportPost: reportPost,
+    searchAds: searchAds, deleteAd: deleteAd, deleteMyUploads: deleteMyUploads,
+    setReaction: setReaction, addComment: addComment,
+    ads: ads, createAd: createAd, craftsmen: craftsmen,
+    createCraftsman: createCraftsman, uploadImage: uploadImage, uploadVideo: uploadVideo, deleteAccount: deleteAccount,
+    registerDevice: registerDevice,
+    friendships: friendships, requestFriend: requestFriend, answerFriend: answerFriend,
+    removeFriend: removeFriend, profilesByIds: profilesByIds, searchPeople: searchPeople,
+    messagesWith: messagesWith, sendMessage: sendMessage, markMessagesRead: markMessagesRead,
+    userPosts: userPosts, unreadMessages: unreadMessages, pushTo: pushTo,
+    liveStories: liveStories, addStory: addStory, deleteStory: deleteStory,
+    nameFromSession: nameFromSession,
+  };
+})();
