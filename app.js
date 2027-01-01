@@ -125,7 +125,7 @@ function legalSheet(kind) {
     '<button class="btn line" data-act="openLegal" data-kind="' + kind + '" style="margin-top:12px">افتح الصفحة كاملة</button>');
 }
 
-const APP_VERSION = '1.2.27';
+const APP_VERSION = '1.2.28';
 const APP_CODE = 40;
 const UPDATE_FEED = 'https://raw.githubusercontent.com/mohamedmesh99999-lang/lumma-releases/main/version.json';
 
@@ -330,12 +330,11 @@ function rxTotal(p) { return Object.values(p.rx).reduce((a, b) => a + b, 0); }
 /* ---------------- shell ---------------- */
 function header() {
   return `<div class="header">
-    <div class="hspacer"></div>
     <div class="brand">${LOGO(30)}<div class="wordmark">لمّة</div></div>
     <div class="hicons">
-      <button class="hi" data-act="go" data-screen="notifs">${ic('notifications')}${notifCount() ? `<i class="qdot">${notifCount()}</i>` : ''}</button>
-      <button class="hi" data-act="go" data-screen="explore">${ic('search')}</button>
-      <button class="hi" data-act="go" data-screen="menu">${ic('menu')}</button>
+      <button class="hi" data-act="go" data-screen="notifs" aria-label="الإشعارات">${ic('notifications')}${notifCount() ? `<i class="qdot">${notifCount()}</i>` : ''}</button>
+      <button class="hi" data-act="go" data-screen="market" aria-label="البحث">${ic('search')}</button>
+      <button class="hi" data-act="go" data-screen="menu" aria-label="القايمة">${ic('menu')}</button>
     </div>
   </div>`;
 }
@@ -345,7 +344,7 @@ function nav(active) {
       <span class="ic">${ic(i)}${n ? `<i class="qdot">${n}</i>` : ''}</span><span class="lbl">${l}</span></button>`;
   return `<div class="nav">
     ${it(['home', 'home', 'الرئيسية', 0])}
-    ${it(['explore', 'explore', 'استكشف', 0])}
+    ${it(['market', 'explore', 'استكشف', 0])}
     ${it(['messages', 'chat_bubble', 'الرسايل', notifData.unread.length])}
     ${it(['reels', 'movie', 'ريلز', 0])}
     ${it(['profile', 'person', 'حسابي', 0])}
@@ -363,14 +362,31 @@ function reelsScreen() {
       <button class="btn solid" data-act="go" data-screen="compose">${ic('videocam')} انشر فيديو</button>
     </div></div>`;
   }
-  return `<div class="reels" id="reels">${vids.map(p => `<div class="reel">
-    <video class="pv" src="${esc(p.video)}" muted loop playsinline preload="metadata"></video>
-    <button class="vsnd" data-act="sound" aria-label="الصوت">${ic('volume_off')}</button>
-    <div class="rinfo">
-      <div class="rn">${esc(p.name)}</div>
-      <div class="rt">${esc(p.text || '')}</div>
-    </div>
-  </div>`).join('')}</div>`;
+  return `<div class="reels" id="reels">
+    <button class="rsearch" data-act="go" data-screen="market" aria-label="البحث">${ic('search')}</button>
+    ${vids.map(p => {
+      const rx = rxTotal(p) || 0;
+      return `<div class="reel">
+      <video class="pv" src="${esc(p.video)}" muted loop playsinline preload="metadata"></video>
+      <div class="rside">
+        <button class="rav" data-act="userProfile" data-id="${esc(p.author || '')}" aria-label="${esc(p.name || '')}">
+          ${avBox(p.avatar, p.initial || p.name, 'ravimg')}</button>
+        <button class="rbtn ${p.mine ? 'on' : ''}" data-act="react" data-id="${esc(p.id)}" data-label="عجبني" aria-label="عجبني">
+          ${REACTIONS[0][1]}<span>${rx ? fmt(rx) : ''}</span></button>
+        <button class="rbtn" data-act="comment" data-id="${esc(p.id)}" aria-label="تعليق">
+          ${ic('chat_bubble')}<span>${p.comments && p.comments.length ? p.comments.length : ''}</span></button>
+        <button class="rbtn ${isSaved('post:' + p.id) ? 'on' : ''}" data-act="saveFromMenu" data-kind="post" data-id="${esc(p.id)}" aria-label="حفظ">
+          ${ic('bookmark')}</button>
+        <button class="rbtn" data-act="shareSheet" data-id="${esc(p.id)}" aria-label="مشاركة">${ic('share')}</button>
+        <button class="rbtn" data-act="sound" aria-label="الصوت">${ic('volume_off')}</button>
+      </div>
+      <div class="rbot">
+        <div class="rn">${esc(p.name)}</div>
+        <div class="rt">${esc(p.text || '')}</div>
+        ${p.place ? `<div class="rp">${ic('place')} ${esc(p.place)}</div>` : ''}
+      </div>
+    </div>`;
+    }).join('')}</div>`;
 }
 
 /* ---------------- الرسايل ---------------- */
@@ -1882,7 +1898,7 @@ async function refreshNotifs() {
    opened from instead of falling back to الرئيسية. */
 function navKeyFor(scr) {
   if (scr === 'home' || scr === 'feedfriends' || scr === 'feedgov') return 'home';
-  if (scr === 'explore' || scr === 'market' || scr === 'services') return 'explore';
+  if (scr === 'explore' || scr === 'market' || scr === 'services') return 'market';
   if (scr === 'notifs') return 'notifs';
   if (scr === 'reels') return 'reels';
   if (scr === 'messages') return 'messages';
@@ -1904,12 +1920,12 @@ function render() {
   else if (screen === 'requests') { body = requestsScreen(); active = 'home'; }
   else if (screen === 'user') { body = userScreen(); active = ''; }
   else if (screen === 'notifs') { body = notifsScreen(); active = 'home'; }
-  else if (screen === 'reels') { body = reelsScreen(); active = 'reels'; }
+  else if (screen === 'reels') { app.innerHTML = reelsScreen() + nav('reels'); bindVideos(); return; }
   else if (screen === 'messages') { body = messagesScreen(); active = 'messages'; }
   else if (screen === 'settings') { body = settingsScreen(); active = 'profile'; }
   else if (screen === 'menu') { body = menuScreen(); active = ''; }
   else if (screen === 'chat') { app.innerHTML = chatScreen(); bindChat(); return; }
-  else if (screen === 'explore') { body = exploreScreen(); active = 'home'; }
+  else if (screen === 'explore') { body = marketScreen(); active = 'market'; }
   else if (screen === 'market') { body = marketScreen(); active = 'market'; }
   else if (screen === 'services') { body = servicesScreen(); active = 'services'; }
   else if (screen === 'saved') { body = savedScreen(); active = ''; }

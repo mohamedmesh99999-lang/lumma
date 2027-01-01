@@ -1116,3 +1116,31 @@ img{display:block;max-width:100%}
 .linput input{flex:1;height:40px;border-radius:999px;background:#1B2C24;color:#fff;padding:0 14px;font-size:12.5px}
 .linput button{width:40px;height:40px;border-radius:50%;background:var(--wheat);color:var(--nile);
   display:flex;align-items:center;justify-content:center}
+
+/* ---------------- هيدر ١.٢.٢٨: دواير على الشمال واللوجو على اليمين ---------------- */
+.header .hicons{gap:8px}
+.hi{width:36px;height:36px;border-radius:50%;background:var(--nile-tint);
+  display:flex;align-items:center;justify-content:center;position:relative}
+.hi .msym{font-size:20px;color:var(--nile)}
+
+/* ---------------- ريلز تيك توك ستايل (١.٢.٢٨) ---------------- */
+.rsearch{position:absolute;top:calc(var(--sat,0px) + 14px);left:14px;z-index:6;width:38px;height:38px;
+  border-radius:50%;background:rgba(11,21,16,.55);color:#fff;display:flex;align-items:center;justify-content:center}
+.rsearch .msym{font-size:20px}
+.rside{position:absolute;left:10px;bottom:calc(var(--nav-h) + 26px);z-index:4;
+  display:flex;flex-direction:column;align-items:center;gap:15px}
+.rav{width:44px;height:44px;border-radius:50%;overflow:hidden;border:2px solid #fff;background:var(--nile);
+  display:flex;align-items:center;justify-content:center;color:#fff;font-weight:800}
+.rav .ravimg{width:100%;height:100%;border-radius:50%;object-fit:cover;display:flex;align-items:center;
+  justify-content:center;font-size:16px;background:var(--nile);color:#fff;font-weight:800}
+.rbtn{position:relative;display:flex;flex-direction:column;align-items:center;gap:3px;color:#fff}
+.rbtn .msym{font-size:26px}
+.rbtn svg{width:26px;height:26px;display:block}
+.rbtn span{font-size:10.5px;font-weight:800;text-shadow:0 1px 4px rgba(0,0,0,.5)}
+.rbtn.on{color:var(--wheat)}
+.rbot{position:absolute;right:14px;left:74px;bottom:calc(var(--nav-h) + 24px);color:#fff;z-index:3;
+  text-shadow:0 1px 8px rgba(0,0,0,.7)}
+.rbot .rn{font-size:14.5px;font-weight:800;margin-bottom:5px}
+.rbot .rt{font-size:12.5px;line-height:1.7;opacity:.94}
+.rbot .rp{display:flex;align-items:center;gap:4px;font-size:11px;font-weight:700;margin-top:6px;opacity:.9}
+.rbot .rp .msym{font-size:14px}
