@@ -2084,6 +2084,8 @@ function buySheet() {
   openSheet(`<h3>شراء حاجة في سوق لمّة</h3>
     <div class="field"><label>اسم الحاجة اللي بتدور عليها</label><div class="inp">${ic('storefront')}<input id="b-title" placeholder="مثال: موبايل سامسونج مستعمل"></div></div>
     <div class="field"><label>الميزانية بالجنيه (اختياري)</label><div class="inp">${ic('payments')}<input id="b-price" inputmode="numeric" placeholder="سيبه فاضي لو مفتوح"></div></div>
+    <div class="field"><label>مكانك</label><div class="inp">${ic('place')}<input id="b-place" placeholder="المحلة، الغربية" value="${esc(myPlace())}"></div></div>
+    <div class="field"><label>تليفونك أو إيميلك (إجباري)</label><div class="inp">${ic('call')}<input id="b-contact" placeholder="01xxxxxxxxx أو name@mail.com"></div></div>
     <button class="btn solid" data-act="doBuy">${ic('publish')} انشر الطلب</button>`);
 }
 function editNameSheet() {
@@ -2873,9 +2875,12 @@ const ACT = {
   doBuy: async () => {
     const t = (($('#b-title') || {}).value || '').trim();
     const pr = (($('#b-price') || {}).value || '').trim();
+    const pl = (($('#b-place') || {}).value || '').trim();
+    const ct = (($('#b-contact') || {}).value || '').trim();
     if (!t) { toast('اكتب اسم الحاجة اللي بتدور عليها'); return; }
+    if (!ct) { toast('اكتب تليفونك أو إيميلك'); return; }
     const row = { user_id: SB.userId(), title: t, price: pr ? fmt(pr) : 'مفتوح', tag: 'مطلوب', kind: 'buy',
-      place: myPlace(), gov: me().gov || null, img: null };
+      contact: ct, place: pl || myPlace(), gov: me().gov || null, img: null };
     if (CLOUD.on && SB.userId()) {
       try {
         await SB.createAd(row);
