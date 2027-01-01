@@ -125,7 +125,7 @@ function legalSheet(kind) {
     '<button class="btn line" data-act="openLegal" data-kind="' + kind + '" style="margin-top:12px">افتح الصفحة كاملة</button>');
 }
 
-const APP_VERSION = '1.2.23';
+const APP_VERSION = '1.2.27';
 const APP_CODE = 40;
 const UPDATE_FEED = 'https://raw.githubusercontent.com/mohamedmesh99999-lang/lumma-releases/main/version.json';
 
@@ -540,6 +540,82 @@ function paintReaction(p) {
   }
   card.querySelectorAll('.rxpop .it').forEach(b => b.classList.toggle('on', b.dataset.label === p.mine));
 }
+/* ---------------- audio في البوست (١.٢.٢٤) ----------------
+   بوست واحد بس بيشتغل في نفس الوقت؛ المشغل واحد ومشترك بين كل الكروت. */
+const PLAY_SVG = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13a1 1 0 0 0 1.53.85l10-6.5a1 1 0 0 0 0-1.7l-10-6.5A1 1 0 0 0 8 5.5Z"/></svg>';
+const PAUSE_SVG = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1.3"/><rect x="14" y="5" width="4" height="14" rx="1.3"/></svg>';
+let AUDIO = { id: null, el: null, d: 0, t: 0, playing: false };
+
+function musicTitleOf(p) {
+  const m = /موسيقى:\s*([^\n]+)/.exec(String((p && p.text) || ''));
+  return m ? m[1].trim() : 'موسيقى';
+}
+function fmtTime(sec) {
+  sec = Math.max(0, Math.floor(sec || 0));
+  return Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0');
+}
+function audioBar(p) {
+  const on = AUDIO.id === String(p.id);
+  return `<div class="paudio${on && AUDIO.playing ? ' playing' : ''}" data-audio-id="${esc(p.id)}" data-src="${esc(p.audio)}">
+    <button class="pabtn" data-act="audioToggle" data-id="${esc(p.id)}" aria-label="تشغيل">${on && AUDIO.playing ? PAUSE_SVG : PLAY_SVG}</button>
+    <div class="pamid">
+      <div class="patitle">${esc(musicTitleOf(p))}</div>
+      <div class="pabar"><i style="width:${on && AUDIO.d ? Math.min(100, (AUDIO.t / AUDIO.d) * 100) : 0}%"></i></div>
+    </div>
+    <span class="patime">${on && (AUDIO.t || AUDIO.d) ? fmtTime(AUDIO.t) : '0:00'}</span>
+  </div>`;
+}
+function audioEl() {
+  if (AUDIO.el) return AUDIO.el;
+  const a = document.createElement('audio');
+  a.preload = 'none';
+  a.setAttribute('playsinline', '');
+  a.addEventListener('timeupdate', function () { AUDIO.t = a.currentTime || 0; paintAudio(); });
+  a.addEventListener('loadedmetadata', function () { AUDIO.d = a.duration || 0; paintAudio(); });
+  a.addEventListener('play', function () { AUDIO.playing = true; paintAudio(); });
+  a.addEventListener('pause', function () { AUDIO.playing = false; paintAudio(); });
+  a.addEventListener('ended', function () { AUDIO.playing = false; AUDIO.t = 0; paintAudio(); });
+  a.addEventListener('error', function () {
+    AUDIO.playing = false; paintAudio();
+    if (AUDIO.id) toast('الصوت مش راضي يشتغل — جرب تاني');
+  });
+  AUDIO.el = a;
+  return a;
+}
+function paintAudio() {
+  document.querySelectorAll('.paudio').forEach(function (el) {
+    const on = AUDIO.id === el.getAttribute('data-audio-id');
+    el.classList.toggle('playing', on && AUDIO.playing);
+    const fill = el.querySelector('.pabar i');
+    const time = el.querySelector('.patime');
+    const btn = el.querySelector('.pabtn');
+    if (on) {
+      if (fill) fill.style.width = (AUDIO.d ? Math.min(100, (AUDIO.t / AUDIO.d) * 100) : 0) + '%';
+      if (time) time.textContent = fmtTime(AUDIO.t || AUDIO.d);
+    } else {
+      if (fill) fill.style.width = '0%';
+      if (time) time.textContent = '0:00';
+    }
+    if (btn) btn.innerHTML = (on && AUDIO.playing) ? PAUSE_SVG : PLAY_SVG;
+  });
+}
+function toggleAudio(id) {
+  id = String(id);
+  const el = audioEl();
+  if (AUDIO.id === id) {
+    if (AUDIO.playing) { el.pause(); }
+    else { el.play().catch(function () { toast('مش قادرين نشغل الصوت'); }); }
+    return;
+  }
+  const card = document.querySelector('.paudio[data-audio-id="' + id.replace(/["\\]/g, '\\$&') + '"]');
+  const src = card ? card.getAttribute('data-src') : '';
+  if (!src) { toast('مفيش صوت على البوست ده'); return; }
+  AUDIO.id = id; AUDIO.t = 0; AUDIO.d = 0; AUDIO.playing = false;
+  el.src = src;
+  paintAudio();
+  el.play().catch(function () { AUDIO.playing = false; paintAudio(); toast('مش قادرين نشغل الصوت'); });
+}
+
 function postCard(p) {
   const total = rxTotal(p);
   const metas = [];
@@ -548,6 +624,8 @@ function postCard(p) {
   if (p.shares > 0) metas.push(`${p.shares} ${plural(p.shares, 'مشاركة', 'مشاركتين', 'مشاركات', 'مشاركة')}`);
   const stickers = p.sticker ? `<div class="stkrow">${[].concat(p.sticker[0]).map((t, i) =>
     `<div class="stk ${cssClass(p.sticker[1], 'w')}">${esc(t)}</div>`).join('')}</div>` : '';
+  let shownText = String(p.text || '');
+  if (p.audio) shownText = shownText.split('\n').filter(l => !/^\s*موسيقى\s*:/.test(l)).join('\n').trim();
   const cmts = p.comments.length ? `<div class="cmt-list">${p.comments.map(c =>
     `<div class="cmt">${avBox(c.avatar, c.n, 'cav')}<b>${esc(c.n)}:</b><span>${esc(c.t)}</span></div>`).join('')}</div>` : '';
   const rxpop = REACTIONS.map(([label, svg]) => {
@@ -564,7 +642,8 @@ function postCard(p) {
       </div>
       <button class="more" data-act="postMenu" data-id="${esc(p.id)}">${ic('more_horiz')}</button>
     </div>
-    <div class="ptext">${esc(p.text)}</div>
+    ${shownText ? `<div class="ptext">${esc(shownText)}</div>` : ''}
+    ${p.audio ? audioBar(p) : ''}
     ${p.video ? `<div class="pvideo"><video class="pv" src="${esc(p.video)}" muted loop playsinline preload="metadata"></video>
       <button class="vsnd" data-act="sound" aria-label="الصوت">${ic('volume_off')}</button></div>` : ''}
     ${(p.imgs && p.imgs.length) ? `<div class="pimgs n${p.imgs.length}">${p.imgs.map((u, i) =>
@@ -657,6 +736,149 @@ function bindVideos() {
   vids.forEach(v => { if (!v.dataset.obs) { v.dataset.obs = '1'; vidObserver.observe(v); } });
 }
 
+/* ---------------- بث مباشر (١.٢.٢٥) ----------------
+   Agora في وضع live: المذيع host بينشر الكاميرا والمايك، والمشاهد audience
+   بيتفرج. التوكن بييجي من edge function agora-token، والتعليقات من live_msgs
+   ببولينج كل ٢.٥ ثانية. */
+let liveNow = [], liveFetchedAt = 0, liveRoom = null, livePoll = null, liveMsgsSeen = 0;
+
+function liveBar() {
+  if (!liveNow.length) return '';
+  return `<div class="livebar">
+    <div class="lhd"><span class="ldot"></span> مباشر دلوقتي</div>
+    <div class="lrow">${liveNow.map(l => `<button class="lcard" data-act="watchLive" data-id="${esc(l.id)}">
+      <span class="lav">${esc((l.host_name || 'ل').charAt(0))}</span>
+      <span class="ltxt"><b>${esc(l.title || 'بث مباشر')}</b><span>${esc(l.host_name || '')} · ${fmt(l.viewers || 0)} مشاهد</span></span>
+    </button>`).join('')}</div>
+  </div>`;
+}
+async function refreshLives() {
+  if (!SB.loggedIn()) return;
+  liveFetchedAt = Date.now();
+  let rows = [];
+  try { rows = await SB.lives() || []; } catch (e) { rows = []; }
+  const before = liveNow.map(l => l.id).join(',');
+  liveNow = rows;
+  const after = liveNow.map(l => l.id).join(',');
+  if (before !== after && (screen === 'home' || screen === 'feedfriends' || screen === 'feedgov')) render();
+}
+
+function liveChannelName() {
+  return 'lm_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+}
+function liveScreen() {
+  const r = liveRoom;
+  if (!r) return `<div class="scroll"><div class="empty-hint" style="padding:60px 20px;text-align:center">البث خلص</div></div>`;
+  const row = r.row || {};
+  return `<div class="livescreen">
+    <div class="lstagewrap">
+      <div id="liveStage" class="lstage"></div>
+      <div class="lbadge"><span class="ldot"></span> مباشر · <b id="liveViewers">${fmt(row.viewers || 0)}</b></div>
+      <button class="lclose" data-act="closeLive" aria-label="خروج">${ic('close')}</button>
+    </div>
+    <div class="lmeta">
+      <div class="lmtxt"><b>${esc(row.title || 'بث مباشر')}</b><span>${esc(row.host_name || '')}</span></div>
+      ${r.role === 'host' ? `<button class="lend" data-act="endLive">إنهاء البث</button>` : ''}
+    </div>
+    <div class="lchat" id="liveChat"></div>
+    <div class="linput"><input id="livemsg" placeholder="اكتب تعليق…" autocomplete="off">
+      <button data-act="sendLiveMsg" aria-label="إرسال">${ic('send')}</button></div>
+  </div>`;
+}
+function bindLiveInput() {
+  const i = $('#livemsg');
+  if (i) i.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); ACT.sendLiveMsg(); } });
+  const st = $('#liveStage');
+  if (st && liveRoom && liveRoom.role === 'host' && liveRoom.tracks && liveRoom.tracks[1]) {
+    try { liveRoom.tracks[1].play(st); } catch (e) {}
+  }
+  paintLiveChat();
+}
+
+async function joinAgora() {
+  const r = liveRoom;
+  if (!r) return;
+  if (!window.AgoraRTC) { toast('مكتبة البث مش محمّلة — افتح الصفحة تاني'); return; }
+  const client = AgoraRTC.createClient({ mode: 'live', codec: 'vp8' });
+  r.client = client;
+  try {
+    await client.setClientRole(r.role === 'host' ? 'host' : 'audience');
+    const t = await SB.agoraToken(r.channel, r.uid, r.role);
+    await client.join(t.appId, r.channel, t.token, r.uid);
+    if (r.role === 'host') {
+      const mic = await AgoraRTC.createMicrophoneAudioTrack();
+      const cam = await AgoraRTC.createCameraVideoTrack();
+      r.tracks = [mic, cam];
+      const st = $('#liveStage');
+      if (st) cam.play(st);
+      await client.publish([mic, cam]);
+    } else {
+      client.on('user-published', async function (user, mediaType) {
+        try {
+          await client.subscribe(user, mediaType);
+          if (mediaType === 'video') user.videoTrack.play('liveStage');
+          if (mediaType === 'audio') user.audioTrack.play();
+        } catch (e) {}
+      });
+      client.on('user-left', function () {
+        toast('المذيع خرج من البث');
+        leaveLive(false);
+      });
+    }
+    startLivePoll();
+  } catch (e) {
+    toast('مش قادرين ندخل البث — جرب تاني');
+  }
+}
+
+function startLivePoll() {
+  stopLivePoll();
+  livePoll = setInterval(async function () {
+    if (!liveRoom) return;
+    try {
+      const rows = await SB.liveMsgs(liveRoom.row.id);
+      if (Array.isArray(rows) && rows.length !== liveMsgsSeen) {
+        liveMsgsSeen = rows.length;
+        liveRoom.msgs = rows;
+        paintLiveChat();
+      }
+      const row = await SB.liveRow(liveRoom.row.id);
+      if (row) {
+        liveRoom.row = row;
+        const v = $('#liveViewers'); if (v) v.textContent = fmt(row.viewers || 0);
+        if (row.status === 'ended' && liveRoom.role !== 'host') { toast('البث خلص'); leaveLive(false); }
+      }
+    } catch (e) {}
+  }, 2500);
+}
+function stopLivePoll() { if (livePoll) { clearInterval(livePoll); livePoll = null; } }
+
+function paintLiveChat() {
+  const box = $('#liveChat');
+  if (!box || !liveRoom) return;
+  const msgs = liveRoom.msgs || [];
+  box.innerHTML = msgs.length
+    ? msgs.map(function (m) {
+        const mine = m.uid && SB.userId() && m.uid === SB.userId();
+        return `<div class="lmsg${mine ? ' mine' : ''}"><b>${esc(m.name || 'مشاهد')}</b>${esc(m.body || '')}</div>`;
+      }).join('')
+    : `<div class="lempty">لسه مفيش تعليقات — كن أول واحد يعلّق</div>`;
+  box.scrollTop = box.scrollHeight;
+}
+
+async function leaveLive(notify) {
+  const r = liveRoom;
+  stopLivePoll();
+  liveRoom = null;
+  liveMsgsSeen = 0;
+  if (!r) { if (screen === 'live') go('home'); return; }
+  try { if (r.tracks) r.tracks.forEach(function (t) { try { t.stop(); t.close(); } catch (e) {} }); } catch (e) {}
+  try { if (r.client) await r.client.leave(); } catch (e) {}
+  if (r.role === 'host' && r.row && r.row.id) { try { await SB.endLive(r.row.id); } catch (e) {} }
+  if (notify !== false) { liveFetchedAt = 0; refreshLives(); }
+  if (screen === 'live') go('home');
+}
+
 function homeScreen() {
   const fIds = friendsData.list.map(f => f.id);
   let posts = S.posts.filter(p => {
@@ -674,6 +896,7 @@ function homeScreen() {
   const trends = realTrends(govFilter ? S.posts.filter(p => p.gov === govFilter) : S.posts);
   return `<div class="scroll">
     ${storyBar()}
+    ${liveBar()}
     <button class="comp" data-act="go" data-screen="compose">
       ${avBox(me().avatar, me().name, 'av')}
       <div class="ph">إيه اللي في بالك؟</div>
@@ -684,7 +907,6 @@ function homeScreen() {
       <div class="row">${trends.map(([t, n]) =>
         `<div class="it"><b>${esc(t)}</b><span>${n} ${plural(n, 'بوست', 'بوستين', 'بوستات', 'بوست')}</span></div>`).join('')}</div>
     </div>` : ''}
-    <div class="intr">${INTERESTS.map(([n, i]) => `<div class="c ${interestFilter === n ? 'on' : ''}" data-act="setInterest" data-cat="${esc(n)}">${ic(i)}${n}</div>`).join('')}</div>
     ${posts.length === 0
       ? `<div class="empty-hint" style="padding:44px 20px;text-align:center;line-height:2">لسه مفيش بوستات هنا<br>انشر أول حاجة في لمّة وخلي الناس تشوفها</div>`
       : `<div id="feedlist">${shown.map(postCard).join('')}</div>`}
@@ -704,7 +926,6 @@ function exploreScreen() {
   const scoped = govFilter ? S.posts.filter(p => p.gov === govFilter) : S.posts;
   const list = realTrends(scoped);
   const label = govFilter ? `اللي شاغل ${govFilter}` : 'اللي شاغل مصر';
-  const tiles = INTERESTS.map(([n, i]) => [n, i, scoped.filter(p => postMatches(p, n)).length]);
   return `<div class="scroll">
     <div class="seg">
       <div class="s ${tab === 'gov' ? 'on' : ''}" data-act="filterSheet">محافظة معينة</div>
@@ -717,11 +938,6 @@ function exploreScreen() {
           <div class="tt"><b>${esc(t)}</b><span>${tab === 'gov' ? esc(govFilter || 'مصر') : 'مصر'} · ${fmt(n)} ${plural(n, 'بوست', 'بوستين', 'بوستات', 'بوست')}</span></div>
         </div>`).join('')
       : `<div class="empty-hint">مفيش كلام شاغل الناس لسه · أول بوستات في البلد هيظهر هنا</div>`}
-    <div class="shead" style="margin-top:14px"><div class="t">أقسام تهمك</div><div class="a">دوس تدخل القسم</div></div>
-    <div class="tiles">
-      ${tiles.map(([n, i, c]) => `<button class="tile" data-act="tileCat" data-cat="${esc(n)}">
-        ${ic(i)}<b>${n}</b><span>${c ? fmt(c) + ' ' + plural(c, 'بوست', 'بوستين', 'بوستات', 'بوست') : 'لسه مفيش'}</span></button>`).join('')}
-    </div>
   </div>`;
 }
 /* ---------------- market ---------------- */
@@ -1000,7 +1216,7 @@ function marketScreen() {
     </div>
     <div class="mact">
       <button class="btn solid" data-act="sell">${ic('sell')} بيع حاجة</button>
-      <button class="btn line" data-act="craftReg">${ic('handyman')} سجّل صنايعي</button>
+      <button class="btn line" data-act="buy">${ic('storefront')} شراء حاجة</button>
     </div>
     <div id="mres">${marketResults()}</div>
   </div>`;
@@ -1285,8 +1501,9 @@ function composeEventSheet() {
 }
 function composeLiveSheet() {
   openSheet(`<h3>بث مباشر</h3>
-    <p style="font-size:12px;font-weight:600;color:#8B978F;margin:0 0 12px">البث المباشر محتاج خدمة بث، ودي لسه بنجهزها. لحد ساعتها انشر فيديو عادي.</p>
-    <button class="btn" data-act="liveVideo">${ic('videocam')} فيديو من الجهاز</button>`);
+    <p style="font-size:12px;font-weight:600;color:#8B978F;margin:0 0 12px">هيظهر على الرئيسية في «مباشر دلوقتي» والناس تتفرج وتعلّق.</p>
+    <div class="field"><label>عنوان البث</label><div class="inp">${ic('videocam')}<input id="livetitle" placeholder="مثال: قهوة ولمة في المحلة"></div></div>
+    <button class="btn" data-act="goLive">${ic('videocam')} ابدأ البث</button>`);
 }
 function composeScreen() {
   const can = !!(composeDraft.text.trim() || composeDraft.img || composeDraft.video || composeDraft.sticker);
@@ -1697,6 +1914,7 @@ function render() {
   else if (screen === 'services') { body = servicesScreen(); active = 'services'; }
   else if (screen === 'saved') { body = savedScreen(); active = ''; }
   else if (screen === 'post') { body = postScreen(); active = ''; }
+  else if (screen === 'live') { app.innerHTML = liveScreen(); bindLiveInput(); return; }
   else if (screen === 'compose') { app.innerHTML = composeScreen(); bindTextarea(); return; }
   else { body = profileScreen(); active = 'profile'; }
   const nk = navKeyFor(screen);
@@ -1716,6 +1934,9 @@ function render() {
     friendsFetchedAt = Date.now();
     refreshFriends().then(() => { if (screen === 'friends' || screen === 'requests' || screen === 'feedfriends' || screen === 'user' || screen === 'notifs') render(); });
   }
+  if ((screen === 'home' || screen === 'feedfriends' || screen === 'feedgov') && SB.loggedIn() && Date.now() - liveFetchedAt > 20000) {
+    refreshLives();
+  }
   if ((screen === 'home' || screen === 'feedfriends' || screen === 'feedgov') && SB.loggedIn() && Date.now() - storiesFetchedAt > 30000) {
     storiesFetchedAt = Date.now();
     refreshStories();
@@ -1734,6 +1955,7 @@ function render() {
     if (sc1 && keepTop) sc1.scrollTop = keepTop;
     if (keepWin) window.scrollTo(0, keepWin);
   }
+  if (AUDIO.id) paintAudio();
 }
 function bindTextarea() {
   const ta = $('#ctext');
@@ -1851,9 +2073,18 @@ function sellSheet() {
     <div class="field"><label>اسم الحاجة</label><div class="inp">${ic('sell')}<input id="a-title" placeholder="مثال: تلاجة توشيبا 16 قدم"></div></div>
     <div class="field"><label>السعر بالجنيه</label><div class="inp">${ic('payments')}<input id="a-price" inputmode="numeric" placeholder="4500"></div></div>
     <div class="field"><label>الحالة</label><select id="a-tag"><option>مستعمل</option><option>جديد</option></select></div>
-    <div class="field"><label>صورة (اختياري)</label>
-      <button class="btn line" data-act="pickAdImg">${ic('add_photo_alternate')} ${pickedImage ? 'اتغيرت الصورة' : 'زوّد صورة'}</button></div>
+    <div class="field"><label>الإيميل (إجباري)</label><div class="inp">${ic('mail')}<input id="a-contact" inputmode="email" placeholder="name@mail.com" value="${esc(me().email || '')}"></div></div>
+    <div class="field"><label>التليفون (اختياري)</label><div class="inp">${ic('call')}<input id="a-phone" inputmode="tel" placeholder="01xxxxxxxxx" value="${esc(me().phone || '')}"></div></div>
+    <div class="field"><label>صورة (إجباري)</label>
+      <button class="btn line" data-act="pickAdImg">${ic('add_photo_alternate')} ${pickedImage ? 'اتغيرت الصورة' : 'زوّد صورة'}</button>
+      ${pickedImage ? `<img src="${esc(pickedImage)}" alt="" style="margin-top:8px;border-radius:12px;max-height:150px;object-fit:cover">` : ''}</div>
     <button class="btn solid" data-act="doSell">${ic('publish')} اعرض الإعلان</button>`);
+}
+function buySheet() {
+  openSheet(`<h3>شراء حاجة في سوق لمّة</h3>
+    <div class="field"><label>اسم الحاجة اللي بتدور عليها</label><div class="inp">${ic('storefront')}<input id="b-title" placeholder="مثال: موبايل سامسونج مستعمل"></div></div>
+    <div class="field"><label>الميزانية بالجنيه (اختياري)</label><div class="inp">${ic('payments')}<input id="b-price" inputmode="numeric" placeholder="سيبه فاضي لو مفتوح"></div></div>
+    <button class="btn solid" data-act="doBuy">${ic('publish')} انشر الطلب</button>`);
 }
 function editNameSheet() {
   openSheet(`<h3>عدّل حسابك</h3>
@@ -2312,6 +2543,50 @@ const ACT = {
     const el = $('#app');
     if (screen === 'compose') { el.innerHTML = composeScreen(); bindTextarea(); }
   },
+  audioToggle: (d) => toggleAudio(d.id),
+  goLive: async () => {
+    const title = ((($('#livetitle') || {}).value) || '').trim() || 'بث مباشر';
+    closeSheet();
+    if (!SB.loggedIn()) { toast('سجّل دخول الأول'); return; }
+    if (liveRoom) { toast('فيه بث شغال بالفعل'); return; }
+    toast('بنجهّز الكاميرا والمايك...');
+    try {
+      const uid = Math.floor(Math.random() * 900000) + 1000;
+      const channel = liveChannelName();
+      const row = await SB.startLive({
+        host: SB.userId(), host_name: me().name || 'عضو لمّة', host_avatar: me().avatar || null,
+        title: title, channel: channel, status: 'live', viewers: 0,
+      });
+      liveRoom = { row: row || { id: '', title: title, host_name: me().name || '', channel: channel, viewers: 0 }, role: 'host', uid: uid, channel: channel, msgs: [] };
+      liveMsgsSeen = 0;
+      go('live');
+      await joinAgora();
+    } catch (e) { toast('البث ما بدأش — جرب تاني'); liveRoom = null; }
+  },
+  watchLive: async (d) => {
+    const row = liveNow.find(function (l) { return String(l.id) === String(d.id); });
+    if (!row) { toast('البث ده خلص'); return; }
+    if (liveRoom) await leaveLive(false);
+    liveRoom = { row: row, role: 'audience', uid: Math.floor(Math.random() * 900000) + 1000, channel: row.channel, msgs: [] };
+    liveMsgsSeen = 0;
+    go('live');
+    await joinAgora();
+  },
+  closeLive: () => leaveLive(true),
+  endLive: () => leaveLive(true),
+  sendLiveMsg: async () => {
+    const el = $('#livemsg');
+    const v = ((el && el.value) || '').trim();
+    if (!v || !liveRoom) return;
+    el.value = '';
+    try {
+      await SB.addLiveMsg({ live_id: liveRoom.row.id, uid: SB.userId(), name: me().name || 'عضو لمّة', body: v });
+      const rows = await SB.liveMsgs(liveRoom.row.id);
+      liveMsgsSeen = (rows || []).length;
+      liveRoom.msgs = rows || [];
+      paintLiveChat();
+    } catch (e) { toast('التعليق ما اتبعتش'); }
+  },
   cMedia: () => composeMediaSheet(),
   cMusic: () => composeMusicSheet(),
   cPeople: () => composePeopleSheet(),
@@ -2575,18 +2850,42 @@ const ACT = {
   sell: () => { pickedImage = null; sellSheet(); },
   doSell: async () => {
     const t = ($('#a-title').value || '').trim(); const pr = ($('#a-price').value || '').trim();
+    const ct = (($('#a-contact') || {}).value || '').trim();
+    const ph = (($('#a-phone') || {}).value || '').trim();
     if (!t) { toast('اكتب اسم الحاجة'); return; }
     if (!pr) { toast('اكتب السعر'); return; }
+    if (!ct || ct.indexOf('@') < 1) { toast('اكتب إيميل صحيح'); return; }
+    if (!pickedImage) { toast('لازم صورة للحاجة'); return; }
+    const row = { user_id: SB.userId(), title: t, price: fmt(pr), tag: $('#a-tag').value, kind: 'sell',
+      contact: ct, phone: ph || null, place: myPlace(), gov: me().gov || null, img: pickedImage };
     if (CLOUD.on && SB.userId()) {
       try {
-        await SB.createAd({ user_id: SB.userId(), title: t, price: fmt(pr), tag: $('#a-tag').value, place: myPlace(), gov: me().gov || null, img: pickedImage });
+        await SB.createAd(row);
         pickedImage = null; marketQuery = ''; marketCat = 'الكل';
         await refreshAds(); closeSheet(); go('market'); toast('الإعلان اتنشر في السوق');
       } catch (e) { toast('مش قادر أنشر الإعلان، جرب تاني'); }
       return;
     }
-    S.ads.unshift({ id: 'a' + Date.now(), title: t, price: fmt(pr), tag: $('#a-tag').value, place: myPlace(), img: pickedImage, mine: true });
+    S.ads.unshift(Object.assign({ id: 'a' + Date.now(), mine: true }, row));
     pickedImage = null; marketQuery = ''; marketCat = 'الكل'; save(); closeSheet(); go('market'); toast('الإعلان اتنشر في السوق');
+  },
+  buy: () => buySheet(),
+  doBuy: async () => {
+    const t = (($('#b-title') || {}).value || '').trim();
+    const pr = (($('#b-price') || {}).value || '').trim();
+    if (!t) { toast('اكتب اسم الحاجة اللي بتدور عليها'); return; }
+    const row = { user_id: SB.userId(), title: t, price: pr ? fmt(pr) : 'مفتوح', tag: 'مطلوب', kind: 'buy',
+      place: myPlace(), gov: me().gov || null, img: null };
+    if (CLOUD.on && SB.userId()) {
+      try {
+        await SB.createAd(row);
+        marketQuery = ''; marketCat = 'الكل';
+        await refreshAds(); closeSheet(); go('market'); toast('الطلب اتنشر في السوق');
+      } catch (e) { toast('مش قادر أنشر الطلب، جرب تاني'); }
+      return;
+    }
+    S.ads.unshift(Object.assign({ id: 'b' + Date.now(), mine: true }, row));
+    save(); closeSheet(); go('market'); toast('الطلب اتنشر في السوق');
   },
   call: (d) => { window.location.href = 'tel:' + d.phone; },
 };

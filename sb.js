@@ -452,6 +452,40 @@ const SB = (function () {
     return req('/rest/v1/rpc/delete_my_account', { method: 'POST', body: {} });
   }
 
+  /* ---------- بث مباشر ---------- */
+  async function lives() {
+    return req('/rest/v1/lives?select=*&status=eq.live&order=started_at.desc&limit=12');
+  }
+  async function liveRow(id) {
+    const r = await req('/rest/v1/lives?select=*&id=eq.' + encodeURIComponent(id) + '&limit=1');
+    return (r && r[0]) || null;
+  }
+  async function startLive(row) {
+    const r = await req('/rest/v1/lives', {
+      method: 'POST', headers: { Prefer: 'return=representation' }, body: [row],
+    });
+    return (r && r[0]) || null;
+  }
+  async function endLive(id) {
+    return req('/rest/v1/lives?id=eq.' + encodeURIComponent(id), {
+      method: 'PATCH', headers: { Prefer: 'return=minimal' },
+      body: { status: 'ended', ended_at: new Date().toISOString() },
+    });
+  }
+  async function liveMsgs(liveId) {
+    return req('/rest/v1/live_msgs?select=*&live_id=eq.' + encodeURIComponent(liveId) + '&order=created_at.asc&limit=200');
+  }
+  async function addLiveMsg(m) {
+    return req('/rest/v1/live_msgs', {
+      method: 'POST', headers: { Prefer: 'return=minimal' }, body: [m],
+    });
+  }
+  async function agoraToken(channel, uid, role) {
+    return req('/functions/v1/agora-token', {
+      method: 'POST', body: { channel: channel, uid: uid, role: role },
+    });
+  }
+
   return {
     URL: URL, KEY: KEY,
     session: session, userId: userId, email: email, loggedIn: loggedIn,
@@ -473,5 +507,7 @@ const SB = (function () {
     userPosts: userPosts, unreadMessages: unreadMessages, pushTo: pushTo,
     liveStories: liveStories, addStory: addStory, deleteStory: deleteStory,
     nameFromSession: nameFromSession,
+    lives: lives, liveRow: liveRow, startLive: startLive, endLive: endLive,
+    liveMsgs: liveMsgs, addLiveMsg: addLiveMsg, agoraToken: agoraToken,
   };
 })();

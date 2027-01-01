@@ -1,9 +1,10 @@
 /* لمّة — service worker (app shell offline, API always live) */
-const V = 'lumma-web-v8';
+const V = 'lumma-web-v9';
 const SHELL = [
   './', 'index.html', 'app.css', 'web.css', 'app.js', 'sb.js', 'web.js', 'web-boot.js',
   'manifest.webmanifest', 'icons.js', 'icon.svg', 'cover.svg',
-  'vendor/leaflet/leaflet.css', 'vendor/leaflet/leaflet.js'
+  'vendor/leaflet/leaflet.css', 'vendor/leaflet/leaflet.js',
+  'vendor/agora/AgoraRTC_N-production.js'
 ];
 
 self.addEventListener('install', (e) => {
