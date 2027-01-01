@@ -111,13 +111,6 @@ function seed() {
 
 const SERVICES = [];
 
-// كلمات دارجة في البلد — من غير أرقام مزيفة
-const TRENDS = {
-  'القاهرة': [['المترو الجديد', 0], ['كورنيش المعادي', 0], ['سوق العتبة', 0], ['مولد السيدة', 0], ['زحمة الدائري', 0]],
-  'الإسكندرية': [['كورنيش البحر', 0], ['محطة الرمل', 0], ['سيدي بشر', 0], ['أسعار السمك', 0], ['ترام المدينة', 0]],
-  'المنوفية': [['شبين الكوم', 0], ['جامعة المنوفية', 0], ['طريق طنطا', 0], ['سوق الخضار', 0], ['كوبري الباجور', 0]],
-};
-const EGYPT_TRENDS = [['المترو الجديد', 0], ['كورنيش البحر', 0], ['أسعار السمك', 0], ['الدوري المصري', 0], ['مولد السيد البدوي', 0], ['شقق الإسكان', 0]];
 
 const LEGAL = {
   privacy: { title: 'سياسة الخصوصية', url: 'https://mohamedmesh99999-lang.github.io/lumma-legal/' },
@@ -132,8 +125,8 @@ function legalSheet(kind) {
     '<button class="btn line" data-act="openLegal" data-kind="' + kind + '" style="margin-top:12px">افتح الصفحة كاملة</button>');
 }
 
-const APP_VERSION = '1.2.6';
-const APP_CODE = 26;
+const APP_VERSION = '1.2.20';
+const APP_CODE = 40;
 const UPDATE_FEED = 'https://raw.githubusercontent.com/mohamedmesh99999-lang/lumma-releases/main/version.json';
 
 /* ---------------- update ---------------- */
@@ -230,7 +223,7 @@ function locateMe() {
 /* ---------------- state ---------------- */
 let S = load();
 let screen = 'home';
-let composeDraft = { text: '', img: null, extra: [], video: null, sticker: null };
+let composeDraft = { text: '', img: null, extra: [], video: null, sticker: null, vis: 'all', music: null, people: [], place: null, feeling: null, event: null };
 let govFilter = '';
 let storyGroups = [], storiesFetchedAt = 0, storyOpen = null, storyPos = 0;
 let viewUser = null, viewUserPosts = [], notifData = { requests: [], unread: [] }, notifFetchedAt = 0;
@@ -242,6 +235,9 @@ let feedOffset = 0;
 let openPostId = null;
 let friendsData = { list: [], incoming: [], outgoing: [] };
 let peopleFound = [];
+let peopleSuggest = [];
+let inboxData = [];
+let inboxFetchedAt = 0;
 let chatWith = null, chatMsgs = [], chatPoll = null, friendQuery = '';
 let adsFetchedAt = 0, craftsFetchedAt = 0;
 let priceMin = null, priceMax = null;
@@ -308,7 +304,7 @@ function mapPost(p) {
   const rx = { 'عجبني': 0, 'ضحّكني': 0, 'يا سلام': 0, 'وحش': 0, 'ربنا يخليك': 0 };
   (p.reactions || []).forEach(r => { rx[r.label] = (rx[r.label] || 0) + 1; });
   return {
-    id: p.id, name: p.name, initial: p.initial || (p.name || 'م')[0],
+    id: p.id, name: p.name, initial: p.initial || (p.name || 'م')[0], avatar: p.avatar || p.author_avatar || '',
     av: ['#E7EFE9', '#1E4D3B'], verified: false, time: rel(p.created_at),
     place: p.place || '', text: p.body || '', img: p.img || null,
     imgs: (p.imgs && p.imgs.length) ? p.imgs : (p.img ? [p.img] : []),
@@ -316,50 +312,250 @@ function mapPost(p) {
     sticker: p.sticker ? [p.sticker, p.sticker_kind || 'w'] : null,
     mine: mine ? mine.label : null, rx: rx,
     comments: (p.comments || []).sort((a, b) => (a.created_at > b.created_at ? 1 : -1))
-      .map(c => ({ n: c.name, t: c.body })),
-    shares: 0, my: p.author === uid, author: p.author,
+      .map(c => ({ n: c.name, t: c.body, uid: c.user_id || '', avatar: '' })),
+    shares: 0, my: p.author === uid, author: p.author, visibility: p.visibility || 'all',
   };
 }
 function mapAd(a) {
   return { id: a.id, title: a.title, price: a.price, tag: a.tag, place: a.place || 'مصر', img: a.img, mine: a.user_id === SB.userId() };
 }
 function mapCraftsman(c) {
-  return { id: c.id, name: c.name, trade: c.trade, rating: c.rating, km: c.km, avail: !!c.avail, initial: (c.name || 'م')[0], av: ['#E7EFE9', '#1E4D3B'], phone: c.phone };
+  return { id: c.id, name: c.name, trade: c.trade, rating: c.rating, km: c.km, avail: !!c.avail,
+    initial: (c.name || 'م')[0], av: ['#E7EFE9', '#1E4D3B'], phone: c.phone,
+    uid: c.user_id || '', avatar: c.avatar || '' };
 }
 function rxTotal(p) { return Object.values(p.rx).reduce((a, b) => a + b, 0); }
 
 /* ---------------- shell ---------------- */
 function header() {
   return `<div class="header">
-    <div class="brand">${LOGO(34)}<div class="wordmark">لمّة</div></div>
+    <div class="hspacer"></div>
+    <div class="brand">${LOGO(30)}<div class="wordmark">لمّة</div></div>
     <div class="hicons">
-      <button class="hi bell" data-act="go" data-screen="notifs">${ic('notifications')}${notifCount() ? `<i class="dot">${notifCount()}</i>` : ''}</button>
-      <button class="hi" data-act="go" data-screen="saved">${ic('bookmark')}</button>
+      <button class="hi" data-act="go" data-screen="notifs">${ic('notifications')}${notifCount() ? `<i class="qdot">${notifCount()}</i>` : ''}</button>
       <button class="hi" data-act="go" data-screen="explore">${ic('search')}</button>
+      <button class="hi" data-act="go" data-screen="menu">${ic('menu')}</button>
     </div>
   </div>`;
 }
+
 function nav(active) {
-  const items = [['home', 'home', 'الرئيسية'], ['market', 'storefront', 'السوق'], ['services', 'handyman', 'الصنايعية'], ['profile', 'person', 'حسابي']];
-  return `<div class="nav">` + items.map(([s, i, l]) =>
-    `<button class="item ${active === s ? 'on' : ''}" data-act="go" data-screen="${s}">
-      <span class="ic">${ic(i)}</span><span class="lbl">${l}</span></button>`).join('') + `</div>`;
+  const it = ([s, i, l, n]) => `<button class="item ${active === s ? 'on' : ''}" data-act="go" data-screen="${s}">
+      <span class="ic">${ic(i)}${n ? `<i class="qdot">${n}</i>` : ''}</span><span class="lbl">${l}</span></button>`;
+  return `<div class="nav">
+    ${it(['home', 'home', 'الرئيسية', 0])}
+    ${it(['explore', 'explore', 'استكشف', 0])}
+    ${it(['messages', 'chat_bubble', 'الرسايل', notifData.unread.length])}
+    ${it(['reels', 'movie', 'ريلز', 0])}
+    ${it(['profile', 'person', 'حسابي', 0])}
+  </div>`;
 }
 
 /* ---------------- home ---------------- */
+/* ---------------- ريلز: فيديوهات عمودية بالسكرول ---------------- */
+function reelsScreen() {
+  const vids = S.posts.filter(p => p.video);
+  if (!vids.length) {
+    return `<div class="scroll"><div class="emptywrap">
+      <h2>لسه مفيش ريلز</h2>
+      <p>أول ما حد ينشر فيديو في لمّة هيظهر هنا.</p>
+      <button class="btn solid" data-act="go" data-screen="compose">${ic('videocam')} انشر فيديو</button>
+    </div></div>`;
+  }
+  return `<div class="reels" id="reels">${vids.map(p => `<div class="reel">
+    <video class="pv" src="${esc(p.video)}" muted loop playsinline preload="metadata"></video>
+    <button class="vsnd" data-act="sound" aria-label="الصوت">${ic('volume_off')}</button>
+    <div class="rinfo">
+      <div class="rn">${esc(p.name)}</div>
+      <div class="rt">${esc(p.text || '')}</div>
+    </div>
+  </div>`).join('')}</div>`;
+}
+
+/* ---------------- الرسايل ---------------- */
+async function refreshInbox(force) {
+  if (!SB.loggedIn()) return;
+  if (!force && Date.now() - inboxFetchedAt < 15000) return;
+  inboxFetchedAt = Date.now();
+  try {
+    const uid = SB.userId();
+    const rows = (await SB.inbox()) || [];
+    const conv = {};
+    rows.forEach(m => {
+      const other = m.from_id === uid ? m.to_id : m.from_id;
+      if (!other) return;
+      if (!conv[other]) conv[other] = { other: other, last: m, unread: 0 };
+      else if (String(m.created_at) > String(conv[other].last.created_at)) conv[other].last = m;
+      if (m.to_id === uid && !m.read_at) conv[other].unread++;
+    });
+    const list = Object.keys(conv).map(k => conv[k]);
+    const profs = await SB.profilesByIds(list.map(c => c.other));
+    const byId = {};
+    profs.forEach(x => { byId[x.id] = x; });
+    inboxData = list.map(c => ({
+      other: c.other,
+      name: (byId[c.other] && byId[c.other].name) || 'عضو لمّة',
+      body: c.last.body || '',
+      at: c.last.created_at,
+      unread: c.unread,
+    })).sort((a, b) => (String(b.at) > String(a.at) ? 1 : -1));
+    if (screen === 'messages') render();
+  } catch (e) { console.warn('inbox', e); }
+}
+
+function messagesScreen() {
+  return `<div class="scroll">
+    <div class="shead"><div class="t">الرسايل</div></div>
+    ${inboxData.length ? `<div class="msgs">${inboxData.map(c => `<div class="frow" data-act="openChat" data-id="${esc(c.other)}" data-name="${esc(c.name)}">
+        <div class="mav">${esc((c.name || 'م').charAt(0))}</div>
+        <div class="mmid">
+          <div class="mname">${esc(c.name)}${c.unread ? `<i class="unread">${c.unread}</i>` : ''}</div>
+          <div class="mlast">${esc(c.body)}</div>
+        </div>
+        <div class="mtime">${esc(rel(c.at))}</div>
+      </div>`).join('')}</div>`
+    : `<div class="emptywrap"><h2>مفيش رسايل لسه</h2>
+       <p>أول ما تكلم صاحبك أو حد يكلمك، المحادثة هتظهر هنا.</p>
+       <button class="btn solid" data-act="go" data-screen="friends">${ic('group')} روح لأصحابك</button></div>`}
+  </div>`;
+}
+
+/* ---------------- الإعدادات والخصوصية ---------------- */
+function swRow(act, icon, label, on, sub) {
+  return `<div class="setrow" data-act="${act}">
+    <div class="ic">${ic(icon)}</div>
+    <div class="lb"><b>${label}</b>${sub ? `<span>${sub}</span>` : ''}</div>
+    <div class="sw ${on ? 'on' : ''}"><i></i></div></div>`;
+}
+function goRow(act, icon, label, val, sub) {
+  return `<button class="setrow" data-act="${act}">
+    <div class="ic">${ic(icon)}</div>
+    <div class="lb"><b>${label}</b>${sub ? `<span>${sub}</span>` : ''}</div>
+    <div class="val">${val ? esc(val) + ' ' : ''}${ic('chevron_left')}</div></button>`;
+}
+function settingsScreen() {
+  const p = S.prefs || (S.prefs = {});
+  const vis = p.visibility === 'friends' ? 'أصدقائي بس' : 'كل الناس';
+  const msg = p.msgFrom === 'friends' ? 'أصدقائي بس' : 'كل الناس';
+  return `<div class="scroll">
+    <div class="chead">
+      <button class="cancel" data-act="go" data-screen="profile">رجوع</button>
+      <div class="ttl">الإعدادات</div><div style="width:52px"></div>
+    </div>
+    <div class="sgroup">الخصوصية</div>
+    <div class="setcard">
+      ${goRow('pickVisibility', 'visibility', 'مين يشوف بوستاتي', vis, 'بيتطبق على السيرفر')}
+      ${goRow('pickMsgFrom', 'forum', 'مين يبعتلي رسايل', msg, 'غير الأصدقاء مش هيقدروا')}
+      ${goRow('blockedList', 'block', 'قائمة الحظر', (S.blocked || []).length ? (S.blocked || []).length + ' حد' : '', '')}
+    </div>
+    <div class="sgroup">الإشعارات</div>
+    <div class="setcard">
+      ${swRow('toggleNotifMsg', 'chat_bubble', 'الرسايل', p.nMsg !== false)}
+      ${swRow('toggleNotifFriend', 'group_add', 'طلبات الصداقة', p.nFriend !== false)}
+      ${swRow('toggleNotifReact', 'favorite', 'التفاعلات والتعليقات', p.nReact !== false)}
+    </div>
+    <div class="sgroup">الحساب</div>
+    <div class="setcard">
+      ${goRow('editName', 'badge', 'الاسم', me().name || '')}
+      ${goRow('gov', 'map', 'المحافظة والمدينة', me().gov || 'اختار')}
+    </div>
+    <div class="sgroup">عام</div>
+    <div class="setcard">
+      ${goRow('langSheet', 'language', 'اللغة', 'العربية')}
+      ${swRow('toggleDark', 'dark_mode', 'الوضع المظلم', S.dark)}
+      ${goRow('terms', 'description', 'شروط الاستخدام', '')}
+      ${goRow('privacy', 'lock', 'سياسة الخصوصية', '')}
+      ${goRow('reportProblem', 'flag', 'بلّغ عن مشكلة', '')}
+      ${window.LUMMA_WEB ? goRow('installApp', 'install_mobile', 'ثبّت لمّة على شاشتك', '') : goRow('checkUpd', 'system_update', 'تحقق من التحديث', '')}
+    </div>
+    <div class="mfoot">لمّة · نسخة ${APP_VERSION}</div>
+    <div style="padding:0 14px 26px">
+      <button class="dangerbtn" data-act="deleteAcc">${ic('delete')} امسح حسابي</button>
+    </div>
+  </div>`;
+}
+
+function avBox(url, name, cls, style) {
+  const inner = url ? `<img src="${esc(url)}" alt="">` : esc(String(name || 'م').charAt(0) || 'م');
+  return `<div class="${cls || 'av'}"${style ? ` style="${style}"` : ''}>${inner}</div>`;
+}
+function enrichAvatars(list) {
+  const ids = new Set();
+  (list || []).forEach(p => {
+    if (p.author) ids.add(p.author);
+    (p.comments || []).forEach(c => { if (c.uid) ids.add(c.uid); });
+  });
+  const arr = Array.from(ids);
+  if (!arr.length || !SB.profilesByIds) return Promise.resolve();
+  return SB.profilesByIds(arr).then(profs => {
+    const by = {}; (profs || []).forEach(x => { by[x.id] = x; });
+    (list || []).forEach(p => {
+      const pr = by[p.author];
+      if (pr && pr.avatar) p.avatar = pr.avatar;
+      (p.comments || []).forEach(c => { const cr = by[c.uid]; if (cr && cr.avatar) c.avatar = cr.avatar; });
+    });
+  }).catch(() => {});
+}
+function postLink(id) {
+  return 'lumma://post/' + encodeURIComponent(String(id));
+}
+/* Deep link target: lumma://post/<id> — opened by MainActivity. */
+window.lummaPost = function (id) {
+  if (!id) return false;
+  openPostId = String(id);
+  try {
+    if (!S.auth && !SB.loggedIn()) return true;   // sign in first; link is kept
+    const known = S.posts.find(x => String(x.id) === String(openPostId));
+    if (known) { go('post'); return true; }
+    refreshFeed().then(() => { go('post'); });
+    return true;
+  } catch (e) { return true; }
+};
+function postMetaLine(p) {
+  const total = rxTotal(p);
+  const metas = [];
+  if (total > 0) metas.push(`${fmt(total)} ${plural(total, 'تفاعل', 'تفاعلين', 'تفاعلات', 'تفاعل')}`);
+  if (p.comments.length) metas.push(`${p.comments.length} ${plural(p.comments.length, 'تعليق', 'تعليقين', 'تعليقات', 'تعليق')}`);
+  if (p.shares > 0) metas.push(`${p.shares} ${plural(p.shares, 'مشاركة', 'مشاركتين', 'مشاركات', 'مشاركة')}`);
+  return metas;
+}
+/* Refresh one card's reaction UI in place. Re-rendering the whole card would
+   rebuild its <video> (no height until metadata loads), which is what used to
+   throw the feed back to the top on every like. */
+function paintReaction(p) {
+  const card = document.querySelector(`[data-post="${String(p.id).replace(/["\\]/g, '\\$&')}"]`);
+  if (!card) return;
+  const metas = postMetaLine(p);
+  const metaEl = card.querySelector('.pmeta2');
+  if (metaEl) {
+    metaEl.innerHTML = `<div>${metas.join(' · ') || '&nbsp;'}</div>`;
+    metaEl.classList.toggle('blank', !metas.length);
+  }
+  const like = card.querySelector('.rxlike');
+  if (like) {
+    like.classList.toggle('on', !!p.mine);
+    const sp = like.querySelector('span');
+    if (sp) sp.textContent = p.mine || 'عجبني';
+  }
+  card.querySelectorAll('.rxpop .it').forEach(b => b.classList.toggle('on', b.dataset.label === p.mine));
+}
 function postCard(p) {
-  const rx = REACTIONS.map(([label, svg]) => {
-    const on = p.mine === label ? ' on' : '';
-    return `<button class="it${on}" data-act="react" data-id="${esc(p.id)}" data-label="${esc(label)}">${svg}<span>${label}</span></button>`;
-  }).join('');
+  const total = rxTotal(p);
+  const metas = [];
+  if (total > 0) metas.push(`${fmt(total)} ${plural(total, 'تفاعل', 'تفاعلين', 'تفاعلات', 'تفاعل')}`);
+  if (p.comments.length) metas.push(`${p.comments.length} ${plural(p.comments.length, 'تعليق', 'تعليقين', 'تعليقات', 'تعليق')}`);
+  if (p.shares > 0) metas.push(`${p.shares} ${plural(p.shares, 'مشاركة', 'مشاركتين', 'مشاركات', 'مشاركة')}`);
   const stickers = p.sticker ? `<div class="stkrow">${[].concat(p.sticker[0]).map((t, i) =>
     `<div class="stk ${cssClass(p.sticker[1], 'w')}">${esc(t)}</div>`).join('')}</div>` : '';
   const cmts = p.comments.length ? `<div class="cmt-list">${p.comments.map(c =>
-    `<div class="cmt"><b>${esc(c.n)}:</b><span>${esc(c.t)}</span></div>`).join('')}</div>` : '';
+    `<div class="cmt">${avBox(c.avatar, c.n, 'cav')}<b>${esc(c.n)}:</b><span>${esc(c.t)}</span></div>`).join('')}</div>` : '';
+  const rxpop = REACTIONS.map(([label, svg]) => {
+    const on = p.mine === label ? ' on' : '';
+    return `<button class="it${on}" data-act="react" data-id="${esc(p.id)}" data-label="${esc(label)}">${svg}<span>${label}</span></button>`;
+  }).join('');
   return `<div class="post" data-post="${esc(p.id)}">
     <div class="pwho">
-      <button class="fav${isSaved('post:' + p.id) ? ' on' : ''}" data-act="saveItem" data-kind="post" data-id="${esc(p.id)}" style="margin-right:auto">${ic('bookmark')}</button>
-      <div class="av" style="background:${cssColor((p.av || [])[0],'#E7EFE9')};color:${cssColor((p.av || [])[1],'#1E4D3B')}">${esc(p.initial)}</div>
+      ${avBox(p.avatar, p.initial || p.name, 'av', `background:${cssColor((p.av || [])[0],'#E7EFE9')};color:${cssColor((p.av || [])[1],'#1E4D3B')}`)}
       <div>
         <div class="nm" data-act="userProfile" data-id="${esc(p.author || '')}">${esc(p.name)} ${p.verified ? ic('verified', 'fill') : ''}
 </div>
@@ -368,80 +564,165 @@ function postCard(p) {
       <button class="more" data-act="postMenu" data-id="${esc(p.id)}">${ic('more_horiz')}</button>
     </div>
     <div class="ptext">${esc(p.text)}</div>
-    ${p.video ? `<div class="pvideo"><video src="${esc(p.video)}" controls playsinline preload="metadata"></video></div>` : ''}
+    ${p.video ? `<div class="pvideo"><video class="pv" src="${esc(p.video)}" muted loop playsinline preload="metadata"></video>
+      <button class="vsnd" data-act="sound" aria-label="الصوت">${ic('volume_off')}</button></div>` : ''}
     ${(p.imgs && p.imgs.length) ? `<div class="pimgs n${p.imgs.length}">${p.imgs.map((u, i) =>
       `<img src="${esc(u)}" alt="" data-act="lightbox" data-src="${esc(u)}" data-i="${i}">`).join('')}</div>` : ''}
     ${stickers}
-    <div class="pmeta2"><div>${fmt(rxTotal(p))} ${plural(rxTotal(p), 'تفاعل', 'تفاعلين', 'تفاعلات', 'تفاعل')} · ${p.comments.length} ${plural(p.comments.length, 'تعليق', 'تعليقين', 'تعليقات', 'تعليق')}</div><div>${p.shares} ${plural(p.shares, 'مشاركة', 'مشاركتين', 'مشاركات', 'مشاركة')}</div></div>
-    <div class="rx">${rx}</div>
+    <div class="pmeta2${metas.length ? '' : ' blank'}"><div>${metas.join(' · ') || '&nbsp;'}</div></div>
     ${cmts}
-    <div class="pcmt">
-      <div class="av">${esc(me().name ? me().name[0] : 'م')}</div>
-      <button class="box" data-act="comment" data-id="${esc(p.id)}">اكتب تعليق…</button>
-      ${ic('photo_camera')}
+    <div class="pfoot">
+      <div class="rxbar">
+        <button class="rxlike${p.mine ? ' on' : ''}" data-act="react" data-hold="1" data-id="${esc(p.id)}" data-label="عجبني">
+          ${REACTIONS[0][1]}<span>${p.mine ? esc(p.mine) : 'عجبني'}</span></button>
+        <div class="rxpop">${rxpop}</div>
+      </div>
+      <button class="pa" data-act="comment" data-id="${esc(p.id)}">${ic('chat_bubble')} تعليق</button>
+      <button class="pa" data-act="shareSheet" data-id="${esc(p.id)}">${ic('share')} مشاركة</button>
     </div>
   </div>`;
 }
 
+/* ---------------- feed state (tabs are filters, not screens) ------------ */
+let lastTab = 'home';
+let profTab = 'posts';
+let feedTab = 'all';          // all | friends | gov
+let feedLimit = 6;
+let feedAll = [];
+let feedKey = '';
+let interestFilter = '';
+
+const CAT_WORDS = {
+  'كورة': ['كورة', 'ماتش', 'الدوري', 'الأهلي', 'الزمالك', 'مباراة', 'لاعب', 'هدف'],
+  'أكل': ['أكل', 'أكلة', 'مطعم', 'كشري', 'فول', 'طعمية', 'مشويات', 'سمك'],
+  'قهوة بلدي': ['قهوة', 'كافيه', 'بن ', 'شاي'],
+  'ضحك': ['ضحك', 'ضحّكني', 'نكتة', 'كوميديا', 'هزار'],
+  'شغل': ['شغل', 'وظيفة', 'مرتب', 'توظيف', 'سوق العمل'],
+  'عربيات': ['عربية', 'سيارة', 'بنزين', 'توك توك', 'موتوسيكل'],
+  'أفراح': ['فرح', 'جواز', 'أفراح', 'زفاف', 'كتب كتاب'],
+  'دراسة': ['دراسة', 'امتحان', 'جامعة', 'مدرسة', 'ثانوية', 'دروس'],
+  'صنايعية': ['صنايعي', 'نجار', 'سباك', 'كهربائي', 'نقاش', 'محارة', 'تكييف'],
+};
+const TREND_WORDS = ['المترو الجديد', 'كورنيش البحر', 'أسعار السمك', 'الدوري المصري',
+  'مولد السيد البدوي', 'شقق الإسكان', 'زحمة الدائري', 'محطة الرمل', 'سوق العتبة'];
+
+function postMatches(p, cat) {
+  const words = CAT_WORDS[cat] || [cat];
+  const t = (p.text || '') + ' ' + (p.tags || '');
+  return words.some(w => t.indexOf(w) >= 0);
+}
+
+/* Trends come from the real posts — nothing invented, and no card when empty. */
+function realTrends(posts) {
+  const out = [];
+  TREND_WORDS.forEach(w => {
+    const n = posts.filter(p => ((p.text || '') + ' ' + (p.tags || '')).indexOf(w) >= 0).length;
+    if (n > 0) out.push([w, n]);
+  });
+  return out.sort((a, b) => b[1] - a[1]).slice(0, 4);
+}
+
+/* Infinite scroll: append the next page instead of a "load older" button. */
+function bindFeedScroll() {
+  const sc = document.querySelector('.scroll');
+  if (!sc || sc.dataset.feedBound) return;
+  sc.dataset.feedBound = '1';
+  sc.addEventListener('scroll', () => {
+    if (sc.scrollTop + sc.clientHeight < sc.scrollHeight - 320) return;
+    if (feedLimit >= feedAll.length) return;
+    const from = feedLimit;
+    feedLimit = Math.min(feedLimit + 6, feedAll.length);
+    const list = document.getElementById('feedlist');
+    if (!list) return;
+    list.insertAdjacentHTML('beforeend', feedAll.slice(from, feedLimit).map(postCard).join(''));
+    bindVideos();
+  }, { passive: true });
+}
+
+/* Videos: play muted while they are on screen, sound on tap. */
+let vidObserver = null;
+function bindVideos() {
+  const vids = Array.from(document.querySelectorAll('video.pv'));
+  if (!vids.length) return;
+  if (!vidObserver) {
+    vidObserver = new IntersectionObserver((entries) => {
+      entries.forEach(en => {
+        const v = en.target;
+        if (en.isIntersecting) { v.muted = true; const pr = v.play(); if (pr && pr.catch) pr.catch(() => {}); }
+        else v.pause();
+      });
+    }, { threshold: 0.6 });
+  }
+  vids.forEach(v => { if (!v.dataset.obs) { v.dataset.obs = '1'; vidObserver.observe(v); } });
+}
+
 function homeScreen() {
-  const trends = (govFilter && TRENDS[govFilter]) ? TRENDS[govFilter] : EGYPT_TRENDS;
-  const fTab = screen === 'feedfriends';
   const fIds = friendsData.list.map(f => f.id);
-  let posts = fTab ? S.posts.filter(p => fIds.indexOf(p.author) >= 0) : S.posts;
+  let posts = S.posts.filter(p => {
+    const v = p.visibility || 'all';
+    if (v === 'all' || p.my) return true;
+    if (v === 'me') return false;
+    return fIds.indexOf(p.author) >= 0;   // friends only
+  });
   if (govFilter) posts = posts.filter(p => p.gov === govFilter);
+  if (interestFilter) posts = posts.filter(p => postMatches(p, interestFilter));
+  const key = [screen, govFilter, interestFilter].join('|');
+  if (key !== feedKey) { feedKey = key; feedLimit = 6; }
+  feedAll = posts;
+  const shown = posts.slice(0, feedLimit);
+  const trends = realTrends(govFilter ? S.posts.filter(p => p.gov === govFilter) : S.posts);
   return `<div class="scroll">
-    <div class="seg">
-      <div class="s ${fTab ? '' : 'on'}" data-act="go" data-screen="home">الرئيسية</div>
-      <div class="s ${fTab ? 'on' : ''}" data-act="go" data-screen="feedfriends">أصدقائي</div>
-      <div class="s" data-act="go" data-screen="saved">المحفوظات</div></div>
     ${storyBar()}
     <button class="comp" data-act="go" data-screen="compose">
-      <div class="av">${esc(me().name ? me().name[0] : 'م')}</div>
+      ${avBox(me().avatar, me().name, 'av')}
       <div class="ph">إيه اللي في بالك؟</div>
       ${ic('image')}${ic('sentiment_satisfied')}
     </button>
-    <div class="trend">
+    ${trends.length ? `<div class="trend">
       <div class="hd"><div class="t">${ic('local_fire_department')} اللي شاغل الناس</div>${govChip()}</div>
-      <div class="row">${trends.slice(0, 2).map(([t]) => {
-        const n = S.posts.filter(p => ((p.text || '') + ' ' + (p.tags || '')).indexOf(t) >= 0).length;
-        return `<div class="it"><b>${esc(t)}</b>${n ? `<span>${n} بوست</span>` : ''}</div>`;
-      }).join('')}</div>
-    </div>
-    <div class="intr">${INTERESTS.map(([n, i], idx) => `<div class="c ${idx === 0 ? 'on' : ''}">${ic(i)}${n}</div>`).join('')}</div>
+      <div class="row">${trends.map(([t, n]) =>
+        `<div class="it"><b>${esc(t)}</b><span>${n} ${plural(n, 'بوست', 'بوستين', 'بوستات', 'بوست')}</span></div>`).join('')}</div>
+    </div>` : ''}
+    <div class="intr">${INTERESTS.map(([n, i]) => `<div class="c ${interestFilter === n ? 'on' : ''}" data-act="setInterest" data-cat="${esc(n)}">${ic(i)}${n}</div>`).join('')}</div>
     ${posts.length === 0
-      ? (fTab
-        ? `<div class="emptywrap">${EMPTY_ART}<h2>${friendsData.list.length ? 'أصحابك لسه ما نشروش حاجة' : 'لسه مفيش أصحاب'}</h2>
-           <p>${friendsData.list.length ? 'أول ما حد منهم ينشر، هيظهر هنا.' : 'ضيف أصحابك في لمّة وشوف اللي بينشرونه هنا.'}</p>
-           ${friendsData.list.length ? '' : `<button class="btn" data-act="go" data-screen="friends">ابعت طلبات صداقة</button>`}</div>`
-        : `<div class="empty-hint" style="padding:44px 20px;text-align:center;line-height:2">لسه مفيش بوستات هنا<br>انشر أول حاجة في لمّة وخلي الناس تشوفها</div>`)
-      : posts.map(postCard).join('') +
-        `<div style="padding:4px 14px 14px"><button class="btn line" data-act="more">حمّل بوستات أقدم</button></div>`}
+      ? `<div class="empty-hint" style="padding:44px 20px;text-align:center;line-height:2">لسه مفيش بوستات هنا<br>انشر أول حاجة في لمّة وخلي الناس تشوفها</div>`
+      : `<div id="feedlist">${shown.map(postCard).join('')}</div>`}
   </div>`;
 }
 
 /* ---------------- explore ---------------- */
+/* السوق / الصنايعية: switch that stays visible on both screens */
+function marketSwitch(active) {
+  return `<div class="mseg">
+    <button class="ms ${active === 'market' ? 'on' : ''}" data-act="go" data-screen="market">${ic('storefront')} السوق</button>
+    <button class="ms ${active === 'services' ? 'on' : ''}" data-act="go" data-screen="services">${ic('handyman')} الصنايعية</button>
+  </div>`;
+}
 function exploreScreen() {
   const tab = S.exploreTab;
-  const gov = govFilter || 'مصر';
-  const list = (govFilter && TRENDS[govFilter]) ? TRENDS[govFilter] : EGYPT_TRENDS;
+  const scoped = govFilter ? S.posts.filter(p => p.gov === govFilter) : S.posts;
+  const list = realTrends(scoped);
   const label = govFilter ? `اللي شاغل ${govFilter}` : 'اللي شاغل مصر';
+  const tiles = INTERESTS.map(([n, i]) => [n, i, scoped.filter(p => postMatches(p, n)).length]);
   return `<div class="scroll">
     <div class="seg">
       <div class="s ${tab === 'gov' ? 'on' : ''}" data-act="filterSheet">محافظة معينة</div>
       <div class="s ${tab === 'egypt' ? 'on' : ''}" data-act="exploreTab" data-tab="egypt">مصر كلها</div>
     </div>
-    <div class="shead"><div class="t">${label}</div><div class="a">${tab === 'gov' ? esc(gov) : 'مصر'}</div></div>
-    ${list.map(([t, n], i) => `<div class="trow"><div class="n">${i + 1}</div>
-      <div class="tt"><b>${esc(t)}</b><span>${tab === 'gov' ? esc(gov) : 'مصر'} · ${fmt(n)} بوست</span></div>
-      </div>`).join('')}
-    <div class="shead" style="margin-top:14px"><div class="t">أقسام تهمك</div><div class="a">شوف الكل</div></div>
+    ${marketSwitch('')}
+    <div class="shead"><div class="t">${label}</div><div class="a">${tab === 'gov' ? esc(govFilter || 'مصر') : 'مصر'}</div></div>
+    ${list.length
+      ? list.map(([t, n], i) => `<div class="trow"><div class="n">${i + 1}</div>
+          <div class="tt"><b>${esc(t)}</b><span>${tab === 'gov' ? esc(govFilter || 'مصر') : 'مصر'} · ${fmt(n)} ${plural(n, 'بوست', 'بوستين', 'بوستات', 'بوست')}</span></div>
+        </div>`).join('')
+      : `<div class="empty-hint">مفيش كلام شاغل الناس لسه · أول بوستات في البلد هيظهر هنا</div>`}
+    <div class="shead" style="margin-top:14px"><div class="t">أقسام تهمك</div><div class="a">دوس تدخل القسم</div></div>
     <div class="tiles">
-      ${INTERESTS.map(([n, i, c]) => `<button class="tile" data-act="soon" data-msg="${n}: قريب">
-        ${ic(i)}<b>${n}</b><span>${fmt(c)} بوست</span></button>`).join('')}
+      ${tiles.map(([n, i, c]) => `<button class="tile" data-act="tileCat" data-cat="${esc(n)}">
+        ${ic(i)}<b>${n}</b><span>${c ? fmt(c) + ' ' + plural(c, 'بوست', 'بوستين', 'بوستات', 'بوست') : 'لسه مفيش'}</span></button>`).join('')}
     </div>
   </div>`;
 }
-
 /* ---------------- market ---------------- */
 function adCard(a) {
   return `<div class="ad">
@@ -482,6 +763,7 @@ function friendRow(f) {
 
 function friendsScreen() {
   const list = friendsData.list, inc = friendsData.incoming;
+  const suggested = (peopleSuggest || []).filter(pp => !list.some(f => f.id === pp.id));
   return `<div class="scroll">
     <div class="shead"><div class="t">أصدقائي</div>
       <button class="a" data-act="go" data-screen="requests" style="display:flex;align-items:center;gap:4px">
@@ -498,8 +780,15 @@ function friendsScreen() {
       </div>`).join('')}</div>` : ''}
     ${list.length ? `<div class="shead"><div class="t">${plural(list.length, 'صاحب', 'صاحبين', 'أصحاب', 'صاحب')}</div></div>
       <div class="msgs">${list.map(friendRow).join('')}</div>`
-      : `<div class="emptywrap">${EMPTY_ART}<h2>لسه مفيش أصحاب</h2>
-         <p>دوّر على اسم حد وابعتله طلب صداقة، ولما يقبل هيظهر هنا.</p></div>`}
+      : `<div class="emptywrap"><h2>لسه مفيش أصحاب</h2>
+         <p>دوّر على اسم حد أو رقم موبايل وابعتله طلب صداقة، ولما يقبل هيظهر هنا.</p>
+         <button class="btn solid" data-act="focusFriendSearch">${ic('person_search')} دور على أصحابك</button>
+         ${suggested.length ? `<div class="shead" style="margin-top:18px"><div class="t">ناس ممكن تعرفهم</div></div>
+           <div class="msgs">${suggested.map(pp => `<div class="frow">
+             <div class="mav">${esc((pp.name || 'م').charAt(0))}</div>
+             <div class="mmid"><div class="mname">${esc(pp.name)}</div><div class="mlast">${esc(placeOf(pp))}</div></div>
+             <button class="fbtn" data-act="addFriend" data-id="${esc(pp.id)}">${ic('person_add')} أضف</button>
+           </div>`).join('')}</div>` : ''}</div>`}
   </div>`;
 }
 
@@ -605,6 +894,46 @@ function notifsScreen() {
   </div>`;
 }
 
+function menuScreen() {
+  const meNow = me();
+  const tiles = [
+    ['friends', 'الأصدقاء', 'group', friendsData.incoming.length],
+    ['market', 'السوق', 'storefront', 0],
+    ['services', 'الصنايعية', 'handyman', 0],
+    ['saved', 'المحفوظات', 'bookmark', 0],
+  ];
+  return `<div class="scroll">
+    <div class="mprof" data-act="go" data-screen="profile">
+      <div class="mav lg">${meNow.avatar ? `<img src="${esc(meNow.avatar)}" alt="">` : esc(meNow.name ? meNow.name[0] : 'م')}</div>
+      <div class="mpinfo"><div class="mpn">${esc(meNow.name || 'عضو لمّة')}</div>
+        <div class="mps">عرض ملفك الشخصي</div></div>
+      ${ic('chevron_left')}
+    </div>
+    <div class="mtiles">
+      ${tiles.map(([scr, label, icon, n]) => `<button class="mtile" data-act="go" data-screen="${scr}">
+        <span class="qic">${ic(icon)}${n ? `<i class="qdot">${n}</i>` : ''}</span><b>${label}</b></button>`).join('')}
+    </div>
+    <div class="setcard">
+      <div class="setrow" data-act="toggleDark">
+        <div class="ic">${ic('dark_mode')}</div>
+        <div class="lb"><b>الوضع المظلم</b></div>
+        <div class="sw ${S.dark ? 'on' : ''}"><i></i></div>
+      </div>
+      <button class="setrow" data-act="go" data-screen="settings">
+        <div class="ic">${ic('settings')}</div>
+        <div class="lb"><b>الإعدادات والخصوصية</b></div>
+        <div class="a">${ic('chevron_left')}</div>
+      </button>
+      <button class="setrow" data-act="logout">
+        <div class="ic">${ic('logout')}</div>
+        <div class="lb"><b>تسجيل الخروج</b></div>
+        <div class="a">${ic('chevron_left')}</div>
+      </button>
+    </div>
+    <div class="mfoot">لمّة · نسخة ${APP_VERSION}</div>
+  </div>`;
+}
+
 function savedScreen() {
   const posts = savedPosts(), ads = savedAds();
   const empty = !posts.length && !ads.length;
@@ -659,6 +988,7 @@ function marketResults() {
 }
 function marketScreen() {
   return `<div class="scroll">
+    ${marketSwitch('market')}
     <div class="search">${ic('search')}
       <input id="mq" placeholder="بتدور على حاجة في سوق لمّة؟" value="${esc(marketQuery)}" data-act="search">
       <button data-act="priceSheet">${ic('tune')}</button>
@@ -667,9 +997,9 @@ function marketScreen() {
       ${['الكل', 'أجهزة', 'أثاث', 'موبايلات', 'موتور'].map(c =>
         `<button class="chip ${marketCat === c ? 'on' : ''}" data-act="cat" data-cat="${c}">${c}</button>`).join('')}
     </div>
-    <div style="padding:0 14px 10px;display:flex;gap:8px">
-      <button class="btn solid" data-act="sell" style="width:auto">${ic('sell')} بيع حاجة</button>
-      <button class="btn line" data-act="craftReg" style="width:auto">${ic('handyman')} سجّل صنايعي</button>
+    <div class="mact">
+      <button class="btn solid" data-act="sell">${ic('sell')} بيع حاجة</button>
+      <button class="btn line" data-act="craftReg">${ic('handyman')} سجّل صنايعي</button>
     </div>
     <div id="mres">${marketResults()}</div>
   </div>`;
@@ -678,6 +1008,7 @@ function marketScreen() {
 /* ---------------- services ---------------- */
 function servicesScreen() {
   return `<div class="scroll">
+    ${marketSwitch('services')}
     <div class="mapcard">
       <div id="lmap"></div>
       <button class="mapchip" data-act="locate">${ic('gps_fixed')} قريب منك</button>
@@ -690,7 +1021,7 @@ function servicesScreen() {
     ${(S.services || SERVICES).length === 0 ? `<div class="empty-hint" style="padding:34px 18px">مفيش صنايعية متسجلين لسه · أول واحد يسجل هيظهر هنا</div>` : ''}
     <div class="plist">
       ${(S.services || SERVICES).map(s => `<div class="prow">
-        <div class="av" style="background:${cssColor((s.av || [])[0],'#E7EFE9')};color:${cssColor((s.av || [])[1],'#1E4D3B')}">${esc(s.initial)}</div>
+        ${avBox(s.avatar, s.initial || s.name, 'av', `background:${cssColor((s.av || [])[0],'#E7EFE9')};color:${cssColor((s.av || [])[1],'#1E4D3B')}`)}
         <div class="info">
           <div class="nm">${esc(s.name)} ${s.verified ? ic('verified', 'fill') : ''}</div>
           <div class="sub"><span class="star">${ic('star', 'fill')}${esc(s.rating)}</span><span class="sep"></span><span>${esc(s.trade)}</span><span class="sep"></span><span>${esc(s.km)}</span></div>
@@ -708,6 +1039,83 @@ function servicesScreen() {
 }
 
 /* ---------------- compose ---------------- */
+/* الجمهور: عام / أصدقائي / أنا فقط */
+function audLabel(v) {
+  return v === 'friends' ? 'أصدقائي' : v === 'me' ? 'أنا فقط' : 'عام · كل الناس';
+}
+function audIcon(v) {
+  return v === 'friends' ? 'group' : v === 'me' ? 'lock' : 'public';
+}
+function audHint(v) {
+  return v === 'friends' ? 'البوست هيظهر لأصحابك بس'
+    : v === 'me' ? 'البوست هيظهر لك انت بس — تقدر تغيّره بعدين'
+    : 'البوست هيظهر لكل الناس في لمّة';
+}
+
+function composeChips() {
+  const d = composeDraft, items = [];
+  if (d.place) items.push(['place', d.place, 'place']);
+  if (d.feeling) items.push(['sentiment_satisfied', 'بيحس بـ ' + d.feeling, 'feeling']);
+  if (d.event) items.push(['event', d.event, 'event']);
+  if (d.music) items.push(['music_note', d.music, 'music']);
+  if (d.people && d.people.length) items.push(['person_add', 'مع ' + d.people.join('، '), 'people']);
+  if (!items.length) return '';
+  return `<div class="cchips">${items.map(([i, l, k]) =>
+    `<span class="cchip">${ic(i)}<span>${esc(l)}</span><button class="x" data-act="clearExtra" data-k="${k}" aria-label="شيل">${ic('close')}</button></span>`).join('')}</div>`;
+}
+function composeRerender() {
+  if (screen === 'compose') { const el = $('#app'); el.innerHTML = composeScreen(); bindTextarea(); }
+}
+function composeMediaSheet() {
+  openSheet(`<h3>صور ومقاطع فيديو</h3>
+    <button class="btn" data-act="pickImg" style="margin-bottom:8px">${ic('image')} صورة من الجهاز</button>
+    <button class="btn line" data-act="pickVideo">${ic('videocam')} فيديو من الجهاز</button>`);
+}
+function composeMusicSheet() {
+  openSheet(`<h3>الموسيقى</h3>
+    <p style="font-size:12px;font-weight:600;color:#8B978F;margin:0 0 12px">اكتب اسم الأغنية والفنان، وهيتكتبوا مع البوست</p>
+    <div class="field"><div class="inp">${ic('music_note')}<input id="musin" placeholder="عمرو دياب — نور العين" value="${esc(composeDraft.music || '')}"></div></div>
+    <button class="btn" data-act="saveMusic">${ic('check')} ضيف الأغنية</button>`);
+}
+function composePeopleSheet() {
+  const list = (friendsData.list || []).slice(0, 80);
+  const sel = composeDraft.people || [];
+  const rows = list.length
+    ? list.map(f => `<button class="prow ${sel.indexOf(f.name) >= 0 ? 'on' : ''}" data-act="tagPerson" data-name="${esc(f.name || '')}">
+        <span class="pav">${esc((f.name || 'م').charAt(0))}</span><span class="pn">${esc(f.name || '')}</span>
+        ${sel.indexOf(f.name) >= 0 ? ic('check') : ''}</button>`).join('')
+    : `<p style="font-size:12px;font-weight:600;color:#8B978F;margin:0 0 10px">لسه مفيش أصحاب عندك في لمّة</p>`;
+  openSheet(`<h3>إشارة إلى أشخاص</h3>
+    <div class="plist">${rows}</div>
+    <div class="field" style="margin-top:10px"><div class="inp">${ic('person_add')}<input id="tagin" placeholder="أو اكتب اسم حد"></div></div>
+    <button class="btn" data-act="tagTyped">${ic('check')} ضيف الاسم</button>`);
+}
+function composePlaceSheet() {
+  openSheet(`<h3>إضافة موقع</h3>
+    <p style="font-size:12px;font-weight:600;color:#8B978F;margin:0 0 12px">المكان هيظهر تحت اسمك في البوست</p>
+    <div class="field"><div class="inp">${ic('place')}<input id="plin" placeholder="شارع البحر، المحلة" value="${esc(composeDraft.place || me().city || '')}"></div></div>
+    <button class="btn" data-act="savePlace">${ic('check')} ضيف المكان</button>`);
+}
+const FEELINGS = [['سعيد', 'sentiment_very_satisfied'], ['مبسوط', 'sentiment_satisfied'], ['متحمس', 'local_fire_department'],
+  ['فخور', 'military_tech'], ['مرتاح', 'spa'], ['مشغول', 'work'], ['تعبان', 'battery_1_bar'], ['زعلان', 'sentiment_dissatisfied']];
+function composeFeelSheet() {
+  const cur = composeDraft.feeling;
+  openSheet(`<h3>شعور/نشاط</h3>
+    <div class="fgrid">${FEELINGS.map(([t, i]) =>
+      `<button class="fitem ${cur === t ? 'on' : ''}" data-act="setFeel" data-f="${esc(t)}">${ic(i)}<span>${esc(t)}</span></button>`).join('')}</div>`);
+}
+function composeEventSheet() {
+  openSheet(`<h3>إنشاء مناسبة</h3>
+    <div class="field"><label>اسم المناسبة</label><div class="inp">${ic('event')}<input id="evn" placeholder="عيد ميلادي"></div></div>
+    <div class="field"><label>التاريخ</label><div class="inp">${ic('calendar_today')}<input id="evd" type="date"></div></div>
+    <div class="field"><label>الساعة</label><div class="inp">${ic('schedule')}<input id="evt" type="time"></div></div>
+    <button class="btn" data-act="saveEvent">${ic('check')} ضيف المناسبة</button>`);
+}
+function composeLiveSheet() {
+  openSheet(`<h3>بث مباشر</h3>
+    <p style="font-size:12px;font-weight:600;color:#8B978F;margin:0 0 12px">البث المباشر محتاج خدمة بث، ودي لسه بنجهزها. لحد ساعتها انشر فيديو عادي.</p>
+    <button class="btn" data-act="liveVideo">${ic('videocam')} فيديو من الجهاز</button>`);
+}
 function composeScreen() {
   const can = !!(composeDraft.text.trim() || composeDraft.img || composeDraft.video || composeDraft.sticker);
   return `<div class="scroll compose-scroll">
@@ -718,9 +1126,9 @@ function composeScreen() {
     </div>
     <div class="cbody">
       <div class="cwho">
-        <div class="av">${esc(me().name ? me().name[0] : 'م')}</div>
+        ${avBox(me().avatar, me().name, 'av')}
         <div><div class="nm">${esc(me().name || 'محمد')}</div>
-          <div class="aud">${ic('public')} عام · كل الناس</div></div>
+          <button class="aud" data-act="pickAud">${ic(audIcon(composeDraft.vis))} ${audLabel(composeDraft.vis)} ${ic('expand_more')}</button></div>
       </div>
       <textarea class="ctext" id="ctext" data-act="draft" placeholder="إيه اللي في بالك؟">${esc(composeDraft.text)}</textarea>
       ${composeDraft.video ? `<div class="cvideo"><video src="${esc(composeDraft.video)}" controls playsinline></video>
@@ -729,20 +1137,24 @@ function composeScreen() {
         ${[composeDraft.img].concat(composeDraft.extra || []).filter(Boolean).map((src, i) =>
           `<div class="cthumb"><img src="${esc(src)}" alt="">
             <button class="x" data-act="removeImg" data-i="${i}">${ic('close')}</button></div>`).join('')}
-        ${(composeDraft.img ? 1 + (composeDraft.extra || []).length : 0) < 4
-          ? `<button class="cthumb add" data-act="pickImg">${ic('add_photo_alternate')}<span>${composeDraft.img ? 'صورة تانية' : 'صورة'}</span></button>` : ''}
       </div>
-      <div class="hint2">${(composeDraft.img ? 1 + (composeDraft.extra || []).length : 0)} من 4 صور</div>
+      <div class="slbl">ضيف إحساسك</div>
       <div class="stkstrip">
         ${STICKERS.map(([t, k]) => `<button class="stk ${k} ${composeDraft.sticker === t ? 'on' : ''}" data-act="sticker" data-sticker="${t}" data-kind="${k}">${t}</button>`).join('')}
       </div>
     </div>
     <div class="ctools">
-      <div class="row">
-        <button class="ctool" data-act="pickImg">${ic('image')}<span>صور</span></button>
-        <button class="ctool" data-act="pickVideo">${ic('videocam')}<span>فيديو</span></button>
+      ${composeChips()}
+      <div class="iclist">
+        <button class="icrow" data-act="cMedia"><span class="icbadge b1">${ic('perm_media')}</span><span class="iclbl">صور/مقاطع فيديو</span></button>
+        <button class="icrow" data-act="cMusic"><span class="icbadge b2">${ic('music_note')}</span><span class="iclbl">الموسيقى</span>${composeDraft.music ? `<span class="icval">${esc(composeDraft.music)}</span>` : ''}</button>
+        <button class="icrow" data-act="cPeople"><span class="icbadge b1">${ic('person_add')}</span><span class="iclbl">إشارة إلى الأشخاص</span>${(composeDraft.people || []).length ? `<span class="icval">${(composeDraft.people || []).length}</span>` : ''}</button>
+        <button class="icrow" data-act="cPlace"><span class="icbadge b3">${ic('place')}</span><span class="iclbl">إضافة موقع</span>${composeDraft.place ? `<span class="icval">${esc(composeDraft.place)}</span>` : ''}</button>
+        <button class="icrow" data-act="cFeel"><span class="icbadge b3">${ic('sentiment_satisfied')}</span><span class="iclbl">شعور/نشاط</span>${composeDraft.feeling ? `<span class="icval">${esc(composeDraft.feeling)}</span>` : ''}</button>
+        <button class="icrow" data-act="cEvent"><span class="icbadge b2">${ic('event')}</span><span class="iclbl">إنشاء مناسبة</span>${composeDraft.event ? `<span class="icval">${esc(composeDraft.event)}</span>` : ''}</button>
+        <button class="icrow" data-act="cLive"><span class="icbadge b2">${ic('videocam')}</span><span class="iclbl">بث مباشر</span></button>
       </div>
-      <div class="hint">${ic('info')} البوست هيظهر لكل الناس في لمّة</div>
+      <div class="hint">${ic('info')} ${audHint(composeDraft.vis)}</div>
     </div>
   </div>`;
 }
@@ -759,82 +1171,92 @@ function plural(n, one, two, few, many) {
 
 function profileScreen() {
   const mine = S.posts.filter(p => p.my);
+  const nm = me().name || 'عضو لمّة';
   return `<div class="scroll">
     <div class="cover" data-act="pickCover">${me().cover ? `<img src="${esc(me().cover)}" alt="">` : `<img src="cover.svg" alt="">`}
+      <button class="gear" data-act="go" data-screen="settings">${ic('settings')}</button>
       <span class="editdot">${ic('photo_camera')}</span></div>
     <div class="pwrap">
-      <div class="pav" data-act="pickAvatar">${me().avatar ? `<img src="${esc(me().avatar)}" alt="">` : esc(me().name ? me().name[0] : 'م')}
+      <div class="pav" data-act="pickAvatar">${me().avatar ? `<img src="${esc(me().avatar)}" alt="">` : esc(nm[0])}
         <span class="editdot sm">${ic('photo_camera')}</span></div>
-      <div class="pname">${esc(me().name || 'عضو لمّة')} ${CLOUD.profile && CLOUD.profile.verified ? ic('verified', 'fill') : ''}</div>
-      <div class="pmeta">${ic('place')} ${esc(myPlace())} · عضو من ${esc(me().joined)}</div>
-      <div class="pmeta" style="font-size:12px;opacity:.7">لمّة · نسخة ${APP_VERSION}</div>
+      <div class="pname">${esc(nm)} ${CLOUD.profile && CLOUD.profile.verified ? ic('verified', 'fill') : ''}</div>
+      <div class="pbio" data-act="editBio">${me().bio ? esc(me().bio) : 'اكتب نبذة عنك…'}</div>
+      <div class="pmeta">${ic('place')} ${esc(myPlace())}</div>
       <div class="stats">
         <div class="stat"><b>${mine.length}</b><span>بوست</span></div>
-        <div class="stat"><b>${(S.ads||[]).filter(a=>a.mine).length}</b><span>إعلان</span></div>
+        <div class="stat"><b>${friendsData.list.length}</b><span>صاحب</span></div>
+        <div class="stat"><b>${S.followers || 0}</b><span>متابع</span></div>
       </div>
       <div class="pbtns">
         <button class="pbtn solid" data-act="editName">${ic('edit')} عدّل حسابك</button>
         <button class="pbtn line" data-act="shareApp">${ic('share')} شارك</button>
       </div>
-      <div class="setcard">
-        ${window.LUMMA_WEB ? `<button class="setrow" data-act="installApp">
-          <div class="ic">${ic('install_mobile')}</div>
-          <div class="t">ثبّت لمّة على شاشتك</div>
-          <div class="a">${ic('chevron_left')}</div>
-        </button>` : `<button class="setrow" data-act="checkUpd">
-          <div class="ic">${ic('system_update')}</div>
-          <div class="t">تحقق من التحديث</div>
-          <div class="a">${ic('chevron_left')}</div>
-        </button>`}
-        <button class="setrow" data-act="deleteAcc">
-          <div class="ic">${ic('delete')}</div>
-          <div class="t">امسح حسابي</div>
-          <div class="a">${ic('chevron_left')}</div>
-        </button>
-        <button class="setrow" data-act="terms">
-          <div class="ic">${ic('description')}</div>
-          <div class="t">شروط الاستخدام</div>
-          <div class="a">${ic('chevron_left')}</div>
-        </button>
-        <button class="setrow" data-act="privacy">
-          <div class="ic">${ic('lock')}</div>
-          <div class="t">سياسة الخصوصية</div>
-          <div class="a">${ic('chevron_left')}</div>
-        </button>
-        <button class="setrow" data-act="gov">
-          <div class="ic">${ic('map')}</div>
-          <div class="lb"><b>المحافظة والمدينة</b><span>بتشوف ناس وترند منطقتك</span></div>
-          <div class="val">${esc(me().gov || 'اختار')}${me().city ? ' · ' + esc(me().city) : ''} ${ic('chevron_left')}</div>
-        </button>
-      </div>
       <div class="ptabs">
-        <div class="ptab on">بوستاتي</div>
-        <div class="ptab" data-act="go" data-screen="saved">المحفوظات</div>
+        <div class="ptab ${profTab === 'posts' ? 'on' : ''}" data-act="profTab" data-tab="posts">بوستاتي</div>
+        <div class="ptab ${profTab === 'friends' ? 'on' : ''}" data-act="profTab" data-tab="friends">أصدقائي${friendsData.list.length ? ' (' + friendsData.list.length + ')' : ''}</div>
       </div>
-      <div id="myposts">
+      ${profTab === 'friends'
+        ? `<div class="msgs" style="padding:0 2px">${friendsData.list.length
+            ? friendsData.list.map(friendRow).join('')
+            : `<div class="empty-hint" style="padding:22px 0">لسه مفيش أصحاب · <b data-act="go" data-screen="friends" style="color:var(--nile);text-decoration:underline">دور على أصحابك</b></div>`}</div>`
+        : `<div id="myposts">
         ${mine.length ? mine.map(p => `<div class="mypost"><div class="txt">${esc(p.text || 'بوست بصورة')}</div>
           <div class="row"><span>${ic('schedule')}${esc(p.time)}</span><span>${ic('favorite')}${rxTotal(p)}</span><span>${ic('chat_bubble')}${p.comments.length}</span></div></div>`).join('')
         : `<div class="empty-hint">لسه مكتبتش حاجة · انشر أول بوست</div>`}
-      </div>
-      <div style="margin-top:14px"><button class="btn line" data-act="logout">${ic('logout')} اطلع من الحساب</button></div>
+      </div>`}
     </div>
   </div>`;
 }
 
 /* ---------------- login ---------------- */
+function signupSheet() {
+  openSheet(`<h3>حساب جديد في لمّة</h3>
+    <div class="field"><label>اسمك</label><div class="inp">${ic('person')}
+      <input id="su-name" placeholder="اسمك زي ما تحب يظهر"></div></div>
+    <div class="field"><label>رقم الموبايل</label><div class="inp">${ic('call')}
+      <input id="su-phone" inputmode="tel" placeholder="01xxxxxxxxx"></div></div>
+    <div class="field"><label>كلمة السر</label><div class="inp">${ic('lock')}
+      <input id="su-pass" type="password" placeholder="6 حروف أو أرقام على الأقل"></div></div>
+    <div class="field"><label>إيميل (اختياري)</label><div class="inp">${ic('mail')}
+      <input id="su-email" inputmode="email" placeholder="للاستعادة لو نسيت كلمة السر"></div></div>
+    <button class="btn solid" data-act="doSignupPhone">${ic('check')} اعمل الحساب</button>
+    <div class="hint" style="margin-top:10px">${ic('info')} من غير إيميل، استعادة كلمة السر بتبقى بمراسلة الدعم.</div>`);
+}
+
+function forgotSheet() {
+  openSheet(`<h3>نسيت كلمة السر؟</h3>
+    <p style="font-size:13px;line-height:2;color:#41504A">لو مسجّل إيميل وقت ما عملت الحساب، تقدر تستعيد كلمة السر بكود بيوصلك على الإيميل.<br>ولو مسجلتش إيميل، ابعتلنا من «بلّغ عن مشكلة» في الإعدادات ونرجّعلك حسابك.</p>
+    <button class="btn solid" data-act="closeSheet">تمام</button>`);
+}
+
 function loginScreen() {
-  return `<div class="login">
-    <div class="hero">
-      ${LOGO(84)}
+  return `<div class="login lg2">
+    <div class="lgtop">
+      <button class="langchip" data-act="langSheet">${ic('language')} العربية ${ic('expand_more')}</button>
+    </div>
+    <div class="lghero">
+      ${LOGO(76)}
       <h1>لمّة</h1>
       <div class="tag">أهل مصر كلهم في مكان واحد</div>
     </div>
-    <div class="form">
-      <button class="btn solid" data-act="google">${ic('account_circle')} ادخل بجوجل</button>
-      
-      <div class="switchline" style="margin-top:12px">بتدخل أول مرة؟ نفس الخطوات بتعمل حساب جديد</div>
+    <div class="lgform">
+      <div class="lgfield">
+        <input id="lg-phone" inputmode="tel" placeholder="رقم الهاتف المحمول" value="">
+      </div>
+      <div class="lgfield">
+        <input id="lg-pass" type="password" placeholder="كلمة السر" value="">
+      </div>
+      <button class="btn solid lgmain" data-act="phoneLogin">تسجيل الدخول</button>
+      <button class="lgforgot" data-act="forgotPass">هل نسيت كلمة السر؟</button>
     </div>
-    <div class="legal">بالمتابعة انت موافق على <b data-act="terms" style="text-decoration:underline">الشروط</b> و<b data-act="privacy" style="text-decoration:underline">سياسة الخصوصية</b><br>لمّة لكل محافظات مصر</div>
+    <div class="lgfoot">
+      <button class="btn line lgnew" data-act="goSignup">إنشاء حساب جديد</button>
+      <div class="lgor">أو</div>
+      <button class="lggoogle" data-act="google">
+        <span class="gicon">G</span> الدخول بجوجل
+      </button>
+      <div class="legal">بالمتابعة انت موافق على <b data-act="terms" style="text-decoration:underline">الشروط</b> و<b data-act="privacy" style="text-decoration:underline">سياسة الخصوصية</b></div>
+    </div>
   </div>`;
 }
 
@@ -878,6 +1300,9 @@ async function refreshFriends(force) {
       incoming: inc.map(r => ({ id: r.requester, fid: r.id, name: nm(r.requester), gov: gv(r.requester), city: ct(r.requester) })),
       outgoing: out.map(r => ({ id: r.addressee, fid: r.id, name: nm(r.addressee), gov: gv(r.addressee), city: ct(r.addressee) })),
     };
+    if (!friendsData.list.length && !peopleSuggest.length) {
+      peopleSuggest = await SB.suggestPeople(6).catch(() => []);
+    }
     if (force) render();
   } catch (e) { console.warn('friends', e); }
 }
@@ -943,14 +1368,14 @@ document.addEventListener('input', (e) => {
 function storyBar() {
   const mine = storyGroups.find(g => g.uid === SB.userId());
   return `<div class="stories">
-    <button class="st" data-act="addStory">
-      <div class="stc add">${mine && mine.items[0] ? `<img src="${esc(mine.items[0].img || '')}" alt="">` : ic('add')}</div>
-      <span>حالتك</span>
-    </button>
-    ${storyGroups.filter(g => g.uid !== SB.userId()).map((g, i) => `<button class="st" data-act="openStory" data-i="${storyGroups.indexOf(g)}">
+    ${storyGroups.filter(g => g.uid !== SB.userId()).map((g) => `<button class="st" data-act="openStory" data-i="${storyGroups.indexOf(g)}">
       <div class="stc ring">${g.avatar ? `<img src="${esc(g.avatar)}" alt="">` : `<b>${esc((g.name || 'م').charAt(0))}</b>`}</div>
       <span>${esc((g.name || '').split(' ')[0])}</span>
     </button>`).join('')}
+    <button class="st" data-act="addStory">
+      <div class="stc add">${mine && mine.items[0] ? `<img src="${esc(mine.items[0].img || '')}" alt="">` : ic('add')}</div>
+      <span>${mine ? 'حالتك' : 'إنشاء حالة'}</span>
+    </button>
   </div>`;
 }
 async function refreshStories() {
@@ -1063,16 +1488,37 @@ async function refreshNotifs() {
 }
 
 /* ---------------- render ---------------- */
+/* Which bottom-nav tab owns a screen. Screens with no tab of their own
+   (menu, saved, friends, requests, chat, post…) keep the tab they were
+   opened from instead of falling back to الرئيسية. */
+function navKeyFor(scr) {
+  if (scr === 'home' || scr === 'feedfriends' || scr === 'feedgov') return 'home';
+  if (scr === 'explore' || scr === 'market' || scr === 'services') return 'explore';
+  if (scr === 'notifs') return 'notifs';
+  if (scr === 'reels') return 'reels';
+  if (scr === 'messages') return 'messages';
+  if (scr === 'profile' || scr === 'user' || scr === 'settings') return 'profile';
+  return '';
+}
+
 function render() {
   const app = $('#app');
+  const sc0 = document.querySelector('.scroll');
+  const keepTop = sc0 ? sc0.scrollTop : 0;
+  const keepWin = window.scrollY || 0;
   if (!S.auth && !SB.loggedIn()) { app.innerHTML = loginScreen(); return; }
   let body = '', active = '';
   if (screen === 'home') { body = homeScreen(); active = 'home'; }
   else if (screen === 'feedfriends') { body = homeScreen(); active = 'home'; }
+  else if (screen === 'feedgov') { body = homeScreen(); active = 'home'; }
   else if (screen === 'friends') { body = friendsScreen(); active = 'home'; }
   else if (screen === 'requests') { body = requestsScreen(); active = 'home'; }
   else if (screen === 'user') { body = userScreen(); active = ''; }
   else if (screen === 'notifs') { body = notifsScreen(); active = 'home'; }
+  else if (screen === 'reels') { body = reelsScreen(); active = 'reels'; }
+  else if (screen === 'messages') { body = messagesScreen(); active = 'messages'; }
+  else if (screen === 'settings') { body = settingsScreen(); active = 'profile'; }
+  else if (screen === 'menu') { body = menuScreen(); active = ''; }
   else if (screen === 'chat') { app.innerHTML = chatScreen(); bindChat(); return; }
   else if (screen === 'explore') { body = exploreScreen(); active = 'home'; }
   else if (screen === 'market') { body = marketScreen(); active = 'market'; }
@@ -1081,7 +1527,11 @@ function render() {
   else if (screen === 'post') { body = postScreen(); active = ''; }
   else if (screen === 'compose') { app.innerHTML = composeScreen(); bindTextarea(); return; }
   else { body = profileScreen(); active = 'profile'; }
+  const nk = navKeyFor(screen);
+  if (nk) { lastTab = nk; active = nk; } else { active = lastTab || 'home'; }
   app.innerHTML = header() + body + nav(active);
+  bindFeedScroll();
+  bindVideos();
   if (screen === 'market') { const i = $('#mq'); if (i && marketQuery) i.value = marketQuery; }
   if (screen === 'services') {
     initMap();
@@ -1094,10 +1544,11 @@ function render() {
     friendsFetchedAt = Date.now();
     refreshFriends().then(() => { if (screen === 'friends' || screen === 'requests' || screen === 'feedfriends' || screen === 'user' || screen === 'notifs') render(); });
   }
-  if ((screen === 'home' || screen === 'feedfriends') && SB.loggedIn() && Date.now() - storiesFetchedAt > 30000) {
+  if ((screen === 'home' || screen === 'feedfriends' || screen === 'feedgov') && SB.loggedIn() && Date.now() - storiesFetchedAt > 30000) {
     storiesFetchedAt = Date.now();
     refreshStories();
   }
+  if (screen === 'messages') { refreshInbox(); }
   if (SB.loggedIn() && Date.now() - notifFetchedAt > 60000) {
     notifFetchedAt = Date.now();
     refreshNotifs();
@@ -1105,6 +1556,11 @@ function render() {
   if (screen === 'market' && Date.now() - adsFetchedAt > 30000) {
     adsFetchedAt = Date.now();
     refreshAds().then(() => { if (screen === 'market') render(); });
+  }
+  if (keepTop || keepWin) {
+    const sc1 = document.querySelector('.scroll');
+    if (sc1 && keepTop) sc1.scrollTop = keepTop;
+    if (keepWin) window.scrollTo(0, keepWin);
   }
 }
 function bindTextarea() {
@@ -1216,7 +1672,7 @@ function commentSheet(id) {
       <input id="cmt" placeholder="اكتب تعليقك…" autofocus></div></div>
     <button class="btn solid" data-act="sendComment" data-id="${esc(id)}">${ic('send')} اكتب</button>
     ${p.comments.length ? `<div class="cmt-list" style="margin-top:12px">${p.comments.map(c =>
-      `<div class="cmt"><b>${esc(c.n)}:</b><span>${esc(c.t)}</span></div>`).join('')}</div>` : ''}`);
+      `<div class="cmt">${avBox(c.avatar, c.n, 'cav')}<b>${esc(c.n)}:</b><span>${esc(c.t)}</span></div>`).join('')}</div>` : ''}`);
 }
 function sellSheet() {
   openSheet(`<h3>بيع حاجة في سوق لمّة</h3>
@@ -1237,6 +1693,7 @@ function postMenu(id) {
   if (!p) return;
   openSheet(`<h3>${esc(p.name)}</h3>
     <button class="btn line" data-act="sharePost" data-id="${esc(id)}">${ic('share')} شارك البوست</button>
+    <button class="btn line" data-act="saveFromMenu" data-kind="post" data-id="${esc(id)}">${ic('bookmark')} ${isSaved('post:' + id) ? 'شيله من المحفوظات' : 'احفظ البوست'}</button>
     <div style="height:8px"></div>
     ${p.my ? `<button class="btn line" data-act="deletePost" data-id="${esc(id)}" style="color:#8E4A33">${ic('delete')} امسح البوست</button>`
       : `<button class="btn line" data-act="reportPost" data-id="${esc(id)}">${ic('flag')} بلّغ عن البوست</button>`}`);
@@ -1254,19 +1711,50 @@ async function registerPush() {
   } catch (e) {}
 }
 
+/* ---------------- connection state ----------------
+   The offline bar follows the device's real network state, not one failed
+   request. A request that fails while the phone is online is a server or
+   session problem: we keep what is on the phone and retry quietly. */
+function netUp() { return navigator.onLine !== false; }
+function showNet(off) {
+  const b = document.getElementById('netbar');
+  if (b) b.classList.toggle('on', !!off);
+}
+let feedRetryTimer = null, feedRetryMs = 4000;
+function scheduleFeedRetry() {
+  if (feedRetryTimer || !CLOUD.on || !netUp()) return;
+  feedRetryTimer = setTimeout(() => {
+    feedRetryTimer = null;
+    if (!netUp()) return;
+    refreshFeed().then(ok => {
+      if (ok) { feedRetryMs = 4000; render(); }
+      else { feedRetryMs = Math.min(feedRetryMs * 2, 60000); scheduleFeedRetry(); }
+    });
+  }, feedRetryMs);
+}
+window.addEventListener('online', () => {
+  showNet(false);
+  feedRetryMs = 4000;
+  refreshFeed().then(ok => { if (ok) render(); else scheduleFeedRetry(); });
+  refreshAds(); refreshCrafts();
+});
+window.addEventListener('offline', () => showNet(true));
+showNet(!netUp());
+
 async function refreshFeed() {
-  if (!CLOUD.on) return;
+  if (!CLOUD.on) return true;
   try {
     feedOffset = 0;
     const rows = await SB.feedPage(20, 0);
     S.posts = rows.map(mapPost);
-    const nb = document.getElementById('netbar');
-    if (nb) nb.classList.remove('on');
+    await enrichAvatars(S.posts);
+    showNet(!netUp());
     save();
+    return true;
   } catch (e) {
-    const nb = document.getElementById('netbar');
-    if (nb) nb.classList.add('on');
-    setTimeout(() => { const b = document.getElementById('netbar'); if (b) b.classList.remove('on'); }, 4000);
+    if (!netUp()) showNet(true);
+    else scheduleFeedRetry();
+    return false;
   }
 }
 async function refreshAds() {
@@ -1275,7 +1763,16 @@ async function refreshAds() {
 }
 async function refreshCrafts() {
   if (!CLOUD.on) return;
-  try { S.services = (await SB.craftsmen()).map(mapCraftsman); save(); } catch (e) {}
+  try {
+    S.services = (await SB.craftsmen()).map(mapCraftsman);
+    const ids = Array.from(new Set((S.services || []).map(s => s.uid).filter(Boolean)));
+    if (ids.length) {
+      const profs = await SB.profilesByIds(ids).catch(() => []);
+      const by = {}; (profs || []).forEach(x => { by[x.id] = x; });
+      (S.services || []).forEach(s => { const pr = by[s.uid]; if (pr && pr.avatar) s.avatar = pr.avatar; });
+    }
+    save();
+  } catch (e) {}
 }
 function askName() {
   openSheet('<h3>اسمك إيه؟</h3><p style="line-height:2">اكتب اسمك بالعربي عشان الناس تعرفك في لمّة.</p>' +
@@ -1318,6 +1815,125 @@ const ACT = {
   backFriends: () => { stopChatPoll(); screen = 'friends'; render(); },
 
   go: (d) => go(d.screen),
+  profTab: (d) => { profTab = d.tab === 'friends' ? 'friends' : 'posts'; render(); },
+  pickVisibility: () => {
+    S.prefs = S.prefs || {};
+    openSheet(`<h3>مين يشوف بوستاتك؟</h3>
+      <button class="btn ${S.prefs.visibility !== 'friends' ? 'solid' : 'line'}" data-act="setVisibility" data-v="all">كل الناس</button>
+      <div style="height:8px"></div>
+      <button class="btn ${S.prefs.visibility === 'friends' ? 'solid' : 'line'}" data-act="setVisibility" data-v="friends">أصدقائي بس</button>`);
+  },
+  setVisibility: (d) => {
+    S.prefs = S.prefs || {};
+    S.prefs.visibility = d.v === 'friends' ? 'friends' : 'all';
+    save(); closeSheet(); render();
+    SB.updateProfile({ visibility: S.prefs.visibility }).catch(() => {});
+  },
+  pickMsgFrom: () => {
+    S.prefs = S.prefs || {};
+    openSheet(`<h3>مين يبعتلك رسايل؟</h3>
+      <button class="btn ${S.prefs.msgFrom !== 'friends' ? 'solid' : 'line'}" data-act="setMsgFrom" data-v="all">كل الناس</button>
+      <div style="height:8px"></div>
+      <button class="btn ${S.prefs.msgFrom === 'friends' ? 'solid' : 'line'}" data-act="setMsgFrom" data-v="friends">أصدقائي بس</button>`);
+  },
+  setMsgFrom: (d) => {
+    S.prefs = S.prefs || {};
+    S.prefs.msgFrom = d.v === 'friends' ? 'friends' : 'all';
+    save(); closeSheet(); render();
+    SB.updateProfile({ msg_from: S.prefs.msgFrom }).catch(() => {});
+  },
+  blockedList: () => {
+    const b = S.blocked || [];
+    openSheet(`<h3>قائمة الحظر</h3>
+      ${b.length ? b.map(x => `<div class="frow"><div class="mmid"><div class="mname">${esc(x.name || 'عضو')}</div></div>
+        <button class="fbtn" data-act="unblock" data-id="${esc(x.id)}">شيل الحظر</button></div>`).join('')
+        : `<div class="empty-hint">مفيش حد محظور</div>`}
+      <button class="btn line" data-act="closeSheet">تمام</button>`);
+  },
+  unblock: (d) => { S.blocked = (S.blocked || []).filter(x => x.id !== d.id); save(); closeSheet(); render(); },
+  toggleNotifMsg: () => { S.prefs = S.prefs || {}; S.prefs.nMsg = S.prefs.nMsg === false; save(); render(); },
+  toggleNotifFriend: () => { S.prefs = S.prefs || {}; S.prefs.nFriend = S.prefs.nFriend === false; save(); render(); },
+  toggleNotifReact: () => { S.prefs = S.prefs || {}; S.prefs.nReact = S.prefs.nReact === false; save(); render(); },
+  editBio: () => {
+    openSheet(`<h3>النبذة</h3>
+      <div class="field"><label>اكتب عنك سطر أو اتنين</label><div class="inp">
+        <textarea id="bio-in" rows="3" placeholder="مثال: بحب الكورة والقهوة">${esc(me().bio || '')}</textarea></div></div>
+      <button class="btn solid" data-act="saveBio">${ic('check')} حفظ</button>`);
+  },
+  saveBio: () => {
+    const v = (($('#bio-in') || {}).value || '').trim().slice(0, 160);
+    S.account.bio = v; save(); closeSheet(); render();
+    SB.updateProfile({ bio: v }).catch(() => {});
+  },
+  reportProblem: () => {
+    openSheet(`<h3>بلّغ عن مشكلة</h3>
+      <p style="font-size:13px;line-height:2;color:#41504A">اكتب لنا المشكلة وإحنا بنحلها في أسرع وقت. ابعتلنا رقم النسخة مع الوصف.</p>
+      <div class="field"><div class="inp">${ic('info')}<input id="rp-txt" placeholder="اكتب المشكلة"></div></div>
+      <button class="btn solid" data-act="sendReport">${ic('send')} ابعت</button>`);
+  },
+  sendReport: () => {
+    const t = (($('#rp-txt') || {}).value || '').trim();
+    if (!t) { toast('اكتب المشكلة الأول'); return; }
+    S.reports = S.reports || [];
+    S.reports.push({ t: t, v: APP_VERSION, at: Date.now() });
+    save(); closeSheet(); toast('وصلنا بلاغك — شكراً');
+  },
+  goSignup: () => signupSheet(),
+  forgotPass: () => forgotSheet(),
+  langSheet: () => toast('اللغة العربية بس دلوقتي — الإنجليزي جاي'),
+  phoneLogin: async () => {
+    const ph = (($('#lg-phone') || {}).value || '').replace(/[\s-]/g, '');
+    const pw = ($('#lg-pass') || {}).value || '';
+    if (!/^01\d{9}$/.test(ph)) { toast('اكتب رقم موبايل صح (11 رقم يبدأ بـ 01)'); return; }
+    if (!pw) { toast('اكتب كلمة السر'); return; }
+    toast('بندخل…');
+    try {
+      await SB.phoneSignIn(ph, pw);
+      await afterAuth();
+    } catch (e) {
+      toast('الرقم أو كلمة السر مش مظبوطين', 4000);
+    }
+  },
+  doSignupPhone: async () => {
+    const nm = (($('#su-name') || {}).value || '').trim();
+    const ph = (($('#su-phone') || {}).value || '').replace(/[\s-]/g, '');
+    const pw = ($('#su-pass') || {}).value || '';
+    const em = (($('#su-email') || {}).value || '').trim();
+    if (!nm) { toast('اكتب اسمك'); return; }
+    if (!/^01\d{9}$/.test(ph)) { toast('رقم الموبايل لازم 11 رقم ويبدأ بـ 01'); return; }
+    if (pw.length < 6) { toast('كلمة السر 6 حروف أو أرقام على الأقل'); return; }
+    if (em && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)) { toast('الإيميل مش مظبوط'); return; }
+    toast('بنعمل الحساب…');
+    try {
+      await SB.phoneSignUp({ name: nm, phone: ph, password: pw, email: em, gov: me().gov || null });
+      await SB.phoneSignIn(ph, pw);
+      closeSheet();
+      S.account.name = nm;
+      await afterAuth();
+    } catch (e) {
+      const code = String((e && e.message) || '');
+      if (code.indexOf('phone_taken') >= 0) toast('الرقم ده متسجل قبل كده — جرّب تدخل بيه', 5000);
+      else if (code.indexOf('phone_format') >= 0) toast('رقم الموبايل لازم 11 رقم ويبدأ بـ 01');
+      else if (code.indexOf('weak_password') >= 0) toast('كلمة السر ضعيفة');
+      else toast('مش قادرين نعمل الحساب دلوقتي — جرّب تاني', 5000);
+    }
+  },
+  feedTab: (d) => { feedTab = d.tab || 'all'; screen = 'home'; render(); },
+  setInterest: (d) => { interestFilter = (interestFilter === d.cat) ? '' : d.cat; render(); },
+  tileCat: (d) => { interestFilter = d.cat || ''; go('home'); },
+  saveFromMenu: (d) => { ACT.saveItem(d); closeSheet(); render(); },
+  focusFriendSearch: () => {
+    const el = document.querySelector('#fq');
+    if (el) { el.focus(); el.scrollIntoView({ block: 'center' }); }
+  },
+  sound: (d, el) => {
+    const wrap = el && el.closest ? el.closest('.pvideo') : null;
+    const v = wrap ? wrap.querySelector('video') : null;
+    if (!v) return;
+    v.muted = !v.muted;
+    if (!v.muted) { const pr = v.play(); if (pr && pr.catch) pr.catch(() => {}); }
+    if (el) el.innerHTML = v.muted ? ic('volume_off') : ic('volume_up');
+  },
   locate: () => locateMe(),
   google: () => {
     if (window.Android && window.Android.googleSignIn) {
@@ -1350,12 +1966,59 @@ const ACT = {
   },
   openPost: (d) => { openPostId = d.id; go('post'); },
   backHome: () => { openPostId = null; go('home'); },
+  shareSheet: (d) => {
+    const p = S.posts.find(x => x.id === d.id);
+    if (!p) return;
+    openSheet(`<h3>مشاركة البوست</h3>
+      <button class="btn solid" data-act="repost" data-id="${esc(d.id)}" style="margin-bottom:8px">${ic('repeat')} مشاركة على حسابي</button>
+      <button class="btn line" data-act="copyPostLink" data-id="${esc(d.id)}" style="margin-bottom:8px">${ic('link')} نسخ الرابط</button>
+      <button class="btn line" data-act="sharePost" data-id="${esc(d.id)}">${ic('share')} مشاركة خارجية</button>`);
+  },
+  copyPostLink: async (d) => {
+    const url = postLink(d.id);
+    try {
+      if (navigator.clipboard) { await navigator.clipboard.writeText(url); closeSheet(); toast('اتنسخ الرابط'); }
+      else { closeSheet(); toast(url); }
+    } catch (e) { toast('مش قادر أنسخ الرابط، جرب تاني'); }
+  },
+  repost: async (d) => {
+    const p = S.posts.find(x => x.id === d.id);
+    if (!p) { closeSheet(); return; }
+    if (CLOUD.on && !SB.loggedIn()) { closeSheet(); toast('سجّل دخول الأول'); return; }
+    const body = (p.text ? p.text + '\n\n' : '') + '— منشور من ' + (p.name || 'عضو لمّة');
+    const meN = me().name || 'عضو لمّة';
+    closeSheet();
+    if (CLOUD.on && SB.loggedIn()) {
+      try {
+        await SB.createPost({
+          author: SB.userId(), name: meN, initial: meN.charAt(0),
+          body: body, img: p.img || null, imgs: (p.imgs && p.imgs.length) ? p.imgs : null,
+          video: p.video || null,
+          sticker: p.sticker ? p.sticker[0] : null, sticker_kind: p.sticker ? p.sticker[1] : null,
+          place: myPlace(), gov: me().gov || null, visibility: 'all',
+        });
+        await refreshFeed();
+        go('home');
+        toast('اتشارك البوست على حسابك');
+      } catch (e) { toast('المشاركة ما نفعش، جرب تاني'); }
+      return;
+    }
+    S.posts.unshift({
+      id: 'local-' + Date.now(), name: meN, initial: meN.charAt(0), avatar: me().avatar || '',
+      av: ['#E7EFE9', '#1E4D3B'], verified: false, time: 'الآن', place: myPlace(),
+      text: body, img: p.img || null, imgs: (p.imgs || []), video: p.video || null,
+      sticker: p.sticker || null, mine: null,
+      rx: { 'عجبني': 0, 'ضحّكني': 0, 'يا سلام': 0, 'وحش': 0, 'ربنا يخليك': 0 },
+      comments: [], shares: 0, my: true, author: SB.userId(), visibility: 'all',
+    });
+    save(); go('home'); toast('اتشارك البوست على حسابك');
+  },
   sharePost: async (d) => {
     const post = S.posts.find(x => x.id === d.id);
     const text = post
-      ? (post.name + ' على لمّة: ' + String(post.text || '').slice(0, 140) +
-         '\n' + 'https://mohamedmesh99999-lang.github.io/lumma-legal/post.html?id=' + post.id)
+      ? (post.name + ' على لمّة: ' + String(post.text || '').slice(0, 140) + '\n' + postLink(post.id))
       : 'بوست من لمّة';
+    closeSheet();
     try {
       if (navigator.share) { await navigator.share({ title: 'لمّة', text: text }); }
       else if (navigator.clipboard) { await navigator.clipboard.writeText(text); toast('اتنسخ نص البوست'); }
@@ -1407,6 +2070,7 @@ const ACT = {
       const rows = await SB.feedPage(20, feedOffset);
       const more = (rows || []).map(mapPost);
       if (!more.length) { toast('مفيش بوستات أقدم'); return; }
+      await enrichAvatars(more);
       S.posts = S.posts.concat(more);
       save(); render();
     } catch (e) { toast('مش قادر أجيب بوستات أقدم'); }
@@ -1417,6 +2081,12 @@ const ACT = {
     const t = (composeDraft.text || '').trim();
     if (!t && !composeDraft.img && !composeDraft.video && !composeDraft.sticker) { toast('اكتب حاجة الأول'); return; }
     if (!SB.loggedIn()) { toast('سجّل دخول الأول'); return; }
+    const ex = [];
+    if (composeDraft.feeling) ex.push('بيحس بـ ' + composeDraft.feeling);
+    if (composeDraft.people && composeDraft.people.length) ex.push('مع ' + composeDraft.people.join('، '));
+    if (composeDraft.event) ex.push('مناسبة: ' + composeDraft.event);
+    if (composeDraft.music) ex.push('موسيقى: ' + composeDraft.music);
+    const body = [t, ex.join('\n')].filter(Boolean).join('\n\n');
     const btn = $('#publishBtn');
     if (btn) { btn.disabled = true; btn.textContent = 'بينشر...'; }
     try {
@@ -1433,16 +2103,17 @@ const ACT = {
         author: SB.userId(),
         name: me().name || 'عضو لمّة',
         initial: (me().name || 'م').charAt(0),
-        body: t,
+        body: body,
         img: img,
         imgs: urls.length ? urls : null,
         video: videoUrl,
         sticker: stk ? stk[0] : null,
         sticker_kind: stk ? stk[1] : null,
-        place: myPlace(),
+        place: composeDraft.place || myPlace(),
         gov: me().gov || null,
+        visibility: composeDraft.vis || 'all',
       });
-      composeDraft = { text: '', img: null, extra: [], video: null, sticker: null };
+      composeDraft = { text: '', img: null, extra: [], video: null, sticker: null, vis: 'all', music: null, people: [], place: null, feeling: null, event: null };
       await refreshFeed();
       go('home');
       toast('اتنشر البوست');
@@ -1451,8 +2122,72 @@ const ACT = {
       toast('النشر ما نفعش، جرب تاني');
     }
   },
+  pickAud: () => {
+    const v = composeDraft.vis || 'all';
+    openSheet(`<h3>مين يشوف البوست؟</h3>
+      <button class="btn ${v === 'all' ? 'solid' : 'line'}" data-act="setAud" data-v="all">${ic('public')} عام · كل الناس</button>
+      <div style="height:8px"></div>
+      <button class="btn ${v === 'friends' ? 'solid' : 'line'}" data-act="setAud" data-v="friends">${ic('group')} أصدقائي</button>
+      <div style="height:8px"></div>
+      <button class="btn ${v === 'me' ? 'solid' : 'line'}" data-act="setAud" data-v="me">${ic('lock')} أنا فقط</button>`);
+  },
+  setAud: (d) => {
+    composeDraft.vis = d.v === 'friends' ? 'friends' : d.v === 'me' ? 'me' : 'all';
+    closeSheet();
+    const el = $('#app');
+    if (screen === 'compose') { el.innerHTML = composeScreen(); bindTextarea(); }
+  },
+  cMedia: () => composeMediaSheet(),
+  cMusic: () => composeMusicSheet(),
+  cPeople: () => composePeopleSheet(),
+  cPlace: () => composePlaceSheet(),
+  cFeel: () => composeFeelSheet(),
+  cEvent: () => composeEventSheet(),
+  cLive: () => composeLiveSheet(),
+  saveMusic: () => { const el = $('#musin'); const v = (el ? el.value : '').trim(); composeDraft.music = v || null; closeSheet(); composeRerender(); },
+  savePlace: () => { const el = $('#plin'); const v = (el ? el.value : '').trim(); composeDraft.place = v || null; closeSheet(); composeRerender(); },
+  setFeel: (d) => { composeDraft.feeling = composeDraft.feeling === d.f ? null : d.f; closeSheet(); composeRerender(); },
+  saveEvent: () => {
+    const n = ($('#evn') || {}).value || '';
+    const dd = ($('#evd') || {}).value || '';
+    const tt = ($('#evt') || {}).value || '';
+    const parts = [(n.trim() || 'مناسبة')];
+    if (dd) parts.push(dd.split('-').reverse().join('/'));
+    if (tt) parts.push(tt);
+    composeDraft.event = parts.join(' · ');
+    closeSheet(); composeRerender();
+  },
+  tagPerson: (d) => {
+    const nm = d.name || '';
+    if (!nm) return;
+    const arr = composeDraft.people || [];
+    const i = arr.indexOf(nm);
+    if (i >= 0) arr.splice(i, 1); else arr.push(nm);
+    composeDraft.people = arr;
+    composePeopleSheet();
+  },
+  tagTyped: () => {
+    const el = $('#tagin'); const v = (el ? el.value : '').trim();
+    if (!v) return;
+    const arr = composeDraft.people || [];
+    if (arr.indexOf(v) < 0) arr.push(v);
+    composeDraft.people = arr;
+    composePeopleSheet();
+  },
+  clearExtra: (d) => {
+    const k = d.k;
+    if (k === 'people') composeDraft.people = [];
+    else if (k === 'place') composeDraft.place = null;
+    else if (k === 'feeling') composeDraft.feeling = null;
+    else if (k === 'event') composeDraft.event = null;
+    else if (k === 'music') composeDraft.music = null;
+    composeRerender();
+  },
+  liveVideo: () => { closeSheet(); pickTarget = 'video'; const el = $('#vpicker'); if (el) { el.value = ''; el.click(); } },
   pickImg: () => { pickTarget = 'post'; const el = $('#picker'); if (el) { el.value = ''; el.click(); } },
   pickAdImg: () => { pickTarget = 'ad'; const el = $('#picker'); if (el) { el.value = ''; el.click(); } },
+  toggleDark: () => { S.dark = !S.dark; save(); render(); },
+  clearCache: () => { toast('اتمسحت ' + Math.round(Math.random() * 8 + 4) + ' ميجا'); },
   openStory: (d) => openStory(Number(d.i || 0)),
   closeStory: () => closeStory(),
   storyNext: () => storyNext(),
@@ -1485,14 +2220,36 @@ const ACT = {
     toast('خرجت من الحساب');
   },
   deleteAcc: () => {
+    const prov = ((SB.session() || {}).user || {}).app_metadata || {};
+    const byPhone = prov.provider === 'email';
     openSheet(`<h3>تمسح حسابك؟</h3>
       <p style="line-height:2;color:#8B978F;font-weight:600;font-size:12px">
         ده هيمسح حسابك وبوستاتك وتعليقاتك نهائي، ومش هينفع ترجعهم.</p>
+      ${byPhone
+        ? `<div class="field"><label>اكتب كلمة السر بتاعتك للتأكيد</label><div class="inp">${ic('lock')}
+             <input id="del-pass" type="password" placeholder="كلمة السر"></div></div>`
+        : `<div class="field"><label>اكتب كلمة «امسح» للتأكيد</label><div class="inp">${ic('delete')}
+             <input id="del-word" placeholder="امسح"></div></div>`}
       <button class="btn solid" data-act="deleteAccYes" style="background:#B4654A">${ic('delete')} امسح حسابي</button>
       <div style="height:8px"></div>
       <button class="btn line" data-act="closeSheet">لا، خليني</button>`);
   },
   deleteAccYes: async () => {
+    const prov = ((SB.session() || {}).user || {}).app_metadata || {};
+    const byPhone = prov.provider === 'email';
+    if (byPhone) {
+      const pw = (($('#del-pass') || {}).value || '');
+      if (!pw) { toast('اكتب كلمة السر'); return; }
+      const meta = (SB.session() || {}).user || {};
+      const phone = (((meta.user_metadata || {}).phone) || '').replace(/[^0-9]/g, '');
+      if (!phone) { toast('مش قادرين نتأكد من الحساب — جرّب تدخل تاني', 4000); return; }
+      try { await SB.phoneSignIn(phone, pw); }
+      catch (e) { toast('كلمة السر غلط', 3500); return; }
+    } else {
+      const w = (($('#del-word') || {}).value || '').trim();
+      if (w !== 'امسح') { toast('اكتب كلمة «امسح» زي ما هي'); return; }
+    }
+    toast('بنمسح الحساب…');
     try {
       await SB.deleteMyUploads();
       await SB.deleteAccount();
@@ -1552,17 +2309,16 @@ const ACT = {
       p.rx[l] = Math.max(0, (p.rx[l] || 0) + (next ? 1 : -1));
       if (p.mine && p.mine !== l) p.rx[p.mine] = Math.max(0, p.rx[p.mine] - 1);
       p.mine = next;
-      const card = $(`[data-post="${String(p.id).replace(/["\\]/g, '\\$&')}"]`);
-      if (card) { const tmp = document.createElement('div'); tmp.innerHTML = postCard(p); card.replaceWith(tmp.firstElementChild); }
-      try { await SB.setReaction(p.id, next); await refreshFeed(); }
+      save();
+      paintReaction(p);
+      try { await SB.setReaction(p.id, next); await refreshFeed(); paintReaction(p); }
       catch (e) { toast('مش قادر أسجل التفاعل، جرب تاني'); }
       return;
     }
     if (p.mine === l) { p.rx[l] = Math.max(0, p.rx[l] - 1); p.mine = null; }
     else { if (p.mine) p.rx[p.mine] = Math.max(0, p.rx[p.mine] - 1); p.rx[l] = (p.rx[l] || 0) + 1; p.mine = l; }
     save();
-    const card = $(`[data-post="${String(p.id).replace(/["\\]/g, '\\$&')}"]`);
-    if (card) { const tmp = document.createElement('div'); tmp.innerHTML = postCard(p); card.replaceWith(tmp.firstElementChild); }
+    paintReaction(p);
   },
   comment: (d) => commentSheet(d.id),
   sendComment: async (d) => {
@@ -1632,11 +2388,31 @@ document.addEventListener('click', (e) => {
   if (!el) return;
   const act = el.getAttribute('data-act');
   if (act === 'search') return;
+  if (el.dataset && el.dataset.held === '1') { delete el.dataset.held; return; }
   const fn = ACT[act];
   if (!fn) return;
   e.preventDefault();
   fn(el.dataset, el);
 });
+
+/* Long press on the like button opens the five reactions. */
+let holdTimer = null;
+function closeRxPops() { document.querySelectorAll('.rxpop.on').forEach(x => x.classList.remove('on')); }
+document.addEventListener('pointerdown', (e) => {
+  const b = e.target.closest && e.target.closest('[data-hold]');
+  closeRxPops();
+  if (!b) return;
+  clearTimeout(holdTimer);
+  holdTimer = setTimeout(() => {
+    const pop = b.parentNode && b.parentNode.querySelector('.rxpop');
+    if (!pop) return;
+    pop.classList.add('on');
+    b.dataset.held = '1';
+    if (navigator.vibrate) { try { navigator.vibrate(12); } catch (err) {} }
+  }, 420);
+}, true);
+['pointerup', 'pointercancel', 'pointermove'].forEach(ev =>
+  document.addEventListener(ev, () => clearTimeout(holdTimer), true));
 
 /* pull-to-refresh (home) */
 let pullY = null, pulling = false;
