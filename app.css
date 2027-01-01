@@ -1038,3 +1038,29 @@ img{display:block;max-width:100%}
 .cmt .cav{width:26px;height:26px;border-radius:50%;background:var(--wheat-soft);color:#8A6A1E;
   display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:800;flex:0 0 auto;
   overflow:hidden}
+
+/* ---------------- music + place pickers (1.2.23) ---------------- */
+.mres{max-height:232px;overflow-y:auto;margin:2px -2px 6px}
+.mrow{display:flex;align-items:center;gap:10px;width:100%;text-align:right;padding:9px 10px;
+  border-radius:12px;background:#fff;border:1.2px solid var(--line);margin-bottom:6px}
+.mrow:active{background:var(--nile-tint)}
+.mrow.on{border-color:var(--nile);background:var(--nile-tint)}
+.mrow .mico{width:30px;height:30px;border-radius:50%;background:var(--nile-soft);color:var(--nile);
+  display:flex;align-items:center;justify-content:center;flex:0 0 auto}
+.mrow .mico .msym{font-size:17px}
+.mrow .mtxt{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.mrow .mtxt b{font-size:12.5px;font-weight:800;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mrow .mtxt span{font-size:11px;font-weight:600;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mrow>.msym{color:var(--nile);font-size:18px;flex:0 0 auto}
+.msec{display:flex;align-items:center;gap:6px;font-size:11.5px;font-weight:800;color:var(--nile);margin:12px 0 6px}
+.msec .msym{font-size:15px}
+.mhint{font-size:11.5px;font-weight:600;color:var(--muted);margin:6px 0 0;line-height:1.7}
+.pmapwrap{position:relative;margin-top:8px}
+#plmap{height:200px;width:100%;border-radius:16px;overflow:hidden;background:#EDE8DC;direction:ltr}
+.phere{position:absolute;top:8px;right:8px;z-index:500;display:flex;align-items:center;gap:5px;
+  background:var(--papyrus);color:var(--nile);border-radius:999px;padding:6px 11px;
+  font-size:11.5px;font-weight:800;box-shadow:0 3px 10px rgba(20,53,40,.2)}
+.phere .msym{font-size:15px}
+.lpin2{background:none;border:none}
+.lpin2 .pindot{width:20px;height:20px;border-radius:50%;background:var(--wheat);
+  border:3px solid var(--nile);box-shadow:0 2px 7px rgba(20,53,40,.35)}

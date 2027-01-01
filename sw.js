@@ -1,8 +1,9 @@
 /* لمّة — service worker (app shell offline, API always live) */
-const V = 'lumma-web-v7';
+const V = 'lumma-web-v8';
 const SHELL = [
   './', 'index.html', 'app.css', 'web.css', 'app.js', 'sb.js', 'web.js', 'web-boot.js',
-  'manifest.webmanifest', 'icons.js', 'icon.svg', 'cover.svg'
+  'manifest.webmanifest', 'icons.js', 'icon.svg', 'cover.svg',
+  'vendor/leaflet/leaflet.css', 'vendor/leaflet/leaflet.js'
 ];
 
 self.addEventListener('install', (e) => {

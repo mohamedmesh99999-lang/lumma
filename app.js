@@ -125,7 +125,7 @@ function legalSheet(kind) {
     '<button class="btn line" data-act="openLegal" data-kind="' + kind + '" style="margin-top:12px">افتح الصفحة كاملة</button>');
 }
 
-const APP_VERSION = '1.2.20';
+const APP_VERSION = '1.2.23';
 const APP_CODE = 40;
 const UPDATE_FEED = 'https://raw.githubusercontent.com/mohamedmesh99999-lang/lumma-releases/main/version.json';
 
@@ -223,7 +223,7 @@ function locateMe() {
 /* ---------------- state ---------------- */
 let S = load();
 let screen = 'home';
-let composeDraft = { text: '', img: null, extra: [], video: null, sticker: null, vis: 'all', music: null, people: [], place: null, feeling: null, event: null };
+let composeDraft = { text: '', img: null, extra: [], video: null, sticker: null, vis: 'all', music: null, audio: null, people: [], place: null, lat: null, lng: null, feeling: null, event: null };
 let govFilter = '';
 let storyGroups = [], storiesFetchedAt = 0, storyOpen = null, storyPos = 0;
 let viewUser = null, viewUserPosts = [], notifData = { requests: [], unread: [] }, notifFetchedAt = 0;
@@ -314,6 +314,7 @@ function mapPost(p) {
     comments: (p.comments || []).sort((a, b) => (a.created_at > b.created_at ? 1 : -1))
       .map(c => ({ n: c.name, t: c.body, uid: c.user_id || '', avatar: '' })),
     shares: 0, my: p.author === uid, author: p.author, visibility: p.visibility || 'all',
+    audio: p.audio || null, lat: p.lat == null ? null : +p.lat, lng: p.lng == null ? null : +p.lng,
   };
 }
 function mapAd(a) {
@@ -1071,11 +1072,57 @@ function composeMediaSheet() {
     <button class="btn" data-act="pickImg" style="margin-bottom:8px">${ic('image')} صورة من الجهاز</button>
     <button class="btn line" data-act="pickVideo">${ic('videocam')} فيديو من الجهاز</button>`);
 }
+/* ---------------- music ----------------
+   الأغاني بتيجي من بحث iTunes لحظي (مجاني، بدون مفتاح)، وكل نتيجة معاها
+   معاينة ٣٠ ثانية بصيغة m4a. والأدعية ملفات mp3 كاملة من archive.org.
+   الاختيار بيتحفظ في posts.audio (رابط الصوت)، واسمه بيتكتب في نص البوست. */
+const DUAS = [
+  { t: 'دعاء القنوت', by: 'من التراويح', u: 'https://archive.org/download/elasalaty-traweh-dwa2-7/elasalaty-traweh-dwa2-7.mp3' },
+  { t: 'دعاء يا رب', by: 'المسجد الحرام', u: 'https://archive.org/download/DoaaYaRaf1/1.mp3' },
+  { t: 'دعاء ختم القرآن', by: 'المسجد الحرام', u: 'https://archive.org/download/Do3a2KhatmQuran2013MasjidQodsOUJDA/do3a2%20khatm%20quran%202013%20-%20Masjid%20Qods%20OUJDA.mp3' }
+];
+let musicQuery = '', musicTracks = [], musicBusy = false, musicTimer = null;
+
+function musicRows() {
+  if (musicBusy) return `<div class="loading"><span class="spin"></span> بندور على الأغاني…</div>`;
+  if (!musicTracks.length) {
+    return musicQuery.trim().length > 1
+      ? `<p class="mhint">مفيش نتايج لـ«${esc(musicQuery)}» — جرب اسم تاني</p>`
+      : `<p class="mhint">اكتب اسم أغنية أو فنان فوق، والنتايج هتظهر وانت بتكتب</p>`;
+  }
+  return musicTracks.map((t, i) => `<button class="mrow ${composeDraft.audio === t.audio ? 'on' : ''}" data-act="pickTrack" data-i="${i}">
+      <span class="mico">${ic('music_note')}</span>
+      <span class="mtxt"><b>${esc(t.title)}</b><span>${esc(t.artist || '')} · معاينة ٣٠ ثانية</span></span>
+      ${composeDraft.audio === t.audio ? ic('check') : ''}
+    </button>`).join('');
+}
+function paintMusic() { const box = $('#musres'); if (box) box.innerHTML = musicRows(); }
+
+async function searchTracks() {
+  const q = musicQuery.trim();
+  if (q.length < 2) { musicTracks = []; musicBusy = false; paintMusic(); return; }
+  musicBusy = true; paintMusic();
+  try {
+    const r = await fetch('https://itunes.apple.com/search?media=music&country=eg&limit=12&term=' + encodeURIComponent(q), { cache: 'no-store' });
+    const d = await r.json();
+    musicTracks = (d.results || []).filter(x => x && x.previewUrl).slice(0, 12)
+      .map(x => ({ title: x.trackName || 'بدون اسم', artist: x.artistName || '', audio: x.previewUrl }));
+  } catch (e) { musicTracks = []; }
+  musicBusy = false; paintMusic();
+}
+
 function composeMusicSheet() {
+  musicQuery = ''; musicTracks = []; musicBusy = false;
   openSheet(`<h3>الموسيقى</h3>
-    <p style="font-size:12px;font-weight:600;color:#8B978F;margin:0 0 12px">اكتب اسم الأغنية والفنان، وهيتكتبوا مع البوست</p>
-    <div class="field"><div class="inp">${ic('music_note')}<input id="musin" placeholder="عمرو دياب — نور العين" value="${esc(composeDraft.music || '')}"></div></div>
-    <button class="btn" data-act="saveMusic">${ic('check')} ضيف الأغنية</button>`);
+    <div class="field"><div class="inp">${ic('search')}<input id="musq" placeholder="اكتب اسم الأغنية أو الفنان" autocomplete="off"></div></div>
+    <div class="mres" id="musres">${musicRows()}</div>
+    <div class="msec">${ic('volume_up')} أدعية بصوت كامل</div>
+    <div class="mres">${DUAS.map((d, i) => `<button class="mrow ${composeDraft.audio === d.u ? 'on' : ''}" data-act="pickDua" data-i="${i}">
+        <span class="mico">${ic('volume_up')}</span>
+        <span class="mtxt"><b>${esc(d.t)}</b><span>${esc(d.by)} · صوت كامل</span></span>
+        ${composeDraft.audio === d.u ? ic('check') : ''}
+      </button>`).join('')}</div>
+    <p class="mhint">الأغاني بمعاينة ٣٠ ثانية، والأدعية كاملة.</p>`);
 }
 function composePeopleSheet() {
   const list = (friendsData.list || []).slice(0, 80);
@@ -1090,12 +1137,133 @@ function composePeopleSheet() {
     <div class="field" style="margin-top:10px"><div class="inp">${ic('person_add')}<input id="tagin" placeholder="أو اكتب اسم حد"></div></div>
     <button class="btn" data-act="tagTyped">${ic('check')} ضيف الاسم</button>`);
 }
-function composePlaceSheet() {
-  openSheet(`<h3>إضافة موقع</h3>
-    <p style="font-size:12px;font-weight:600;color:#8B978F;margin:0 0 12px">المكان هيظهر تحت اسمك في البوست</p>
-    <div class="field"><div class="inp">${ic('place')}<input id="plin" placeholder="شارع البحر، المحلة" value="${esc(composeDraft.place || me().city || '')}"></div></div>
-    <button class="btn" data-act="savePlace">${ic('check')} ضيف المكان</button>`);
+/* ---------------- place ----------------
+   خريطة OSM حقيقية + بحث بالاسم من Nominatim محدود على مصر. Nominatim
+   مابيبعتش هيدر CORS، فبنستخدم JSONP بتاعه (json_callback) بدل fetch. */
+let placeQuery = '', placeResults = [], placeBusy = false, placeTimer = null;
+let placeMap = null, placeMarker = null, placePick = { name: '', lat: null, lng: null };
+
+function osmJsonp(url) {
+  return new Promise(function (resolve, reject) {
+    const cb = 'lummaOsm' + Math.floor(Math.random() * 1e9);
+    const s = document.createElement('script');
+    let done = false;
+    function clean() {
+      try { delete window[cb]; } catch (e) { window[cb] = undefined; }
+      if (s.parentNode) s.parentNode.removeChild(s);
+    }
+    window[cb] = function (data) { done = true; clean(); resolve(data); };
+    s.src = url + (url.indexOf('?') > -1 ? '&' : '?') + 'json_callback=' + cb;
+    s.onerror = function () { if (done) return; clean(); reject(new Error('osm')); };
+    document.head.appendChild(s);
+    setTimeout(function () { if (done) return; clean(); reject(new Error('osm-timeout')); }, 9000);
+  });
 }
+function osmSearch(q) {
+  return osmJsonp('https://nominatim.openstreetmap.org/search?format=jsonv2&countrycodes=eg&limit=6&accept-language=ar&q=' + encodeURIComponent(q))
+    .then(rows => (rows || []).map(r => ({ name: r.display_name || r.name || '', lat: +r.lat, lng: +r.lon })));
+}
+function osmReverse(lat, lng) {
+  return osmJsonp('https://nominatim.openstreetmap.org/reverse?format=jsonv2&accept-language=ar&lat=' + lat + '&lon=' + lng)
+    .then(r => (r && (r.display_name || (r.address && (r.address.road || r.address.suburb || r.address.city)))) || '')
+    .catch(() => '');
+}
+
+function placeRows() {
+  if (placeBusy) return `<div class="loading"><span class="spin"></span> بندور على المكان…</div>`;
+  if (!placeResults.length) return '';
+  return placeResults.map((r, i) => {
+    const parts = (r.name || '').split(',');
+    return `<button class="mrow" data-act="pickPlace" data-i="${i}">
+      <span class="mico">${ic('place')}</span>
+      <span class="mtxt"><b>${esc((parts[0] || '').trim())}</b><span>${esc(parts.slice(1).join(',').trim())}</span></span>
+    </button>`;
+  }).join('');
+}
+function paintPlaceResults() { const box = $('#plres'); if (box) box.innerHTML = placeRows(); }
+function paintPlace() {
+  const h = $('#plhint');
+  if (!h) return;
+  if (placePick.lat != null && placePick.lng != null) {
+    h.innerHTML = `${ic('place')} <b>${esc(placePick.name || 'مكان محدد')}</b> · ${(+placePick.lat).toFixed(5)}, ${(+placePick.lng).toFixed(5)}`;
+  } else if (placePick.name) {
+    h.innerHTML = `${ic('place')} <b>${esc(placePick.name)}</b>`;
+  } else {
+    h.innerHTML = 'اختار مكان من الخريطة أو من نتايج البحث، أو اكتب اسم المكان.';
+  }
+}
+
+async function searchPlaces() {
+  const q = placeQuery.trim();
+  if (q.length < 2) { placeResults = []; placeBusy = false; paintPlaceResults(); return; }
+  placeBusy = true; paintPlaceResults();
+  try { placeResults = await osmSearch(q); } catch (e) { placeResults = []; }
+  placeBusy = false; paintPlaceResults();
+}
+
+function setPlacePin(lat, lng, name, zoom) {
+  placePick.lat = +lat; placePick.lng = +lng;
+  if (name) placePick.name = name;
+  if (placeMap) {
+    if (!placeMarker) {
+      const pin = L.divIcon({ className: 'lpin2', html: '<div class="pindot"></div>', iconSize: [26, 26], iconAnchor: [13, 13] });
+      placeMarker = L.marker([+lat, +lng], { draggable: true, icon: pin }).addTo(placeMap);
+      placeMarker.on('dragend', function () {
+        const p = placeMarker.getLatLng();
+        placePick.lat = p.lat; placePick.lng = p.lng; placePick.name = '';
+        paintPlace();
+        osmReverse(p.lat, p.lng).then(function (nm) { if (nm) { placePick.name = nm; paintPlace(); } });
+      });
+    } else {
+      placeMarker.setLatLng([+lat, +lng]);
+    }
+    placeMap.setView([+lat, +lng], zoom || Math.max(placeMap.getZoom(), 14));
+  }
+  paintPlace();
+  if (!placePick.name) {
+    osmReverse(placePick.lat, placePick.lng).then(function (nm) { if (nm && !placePick.name) { placePick.name = nm; paintPlace(); } });
+  }
+}
+
+function initPlaceMap() {
+  const el = $('#plmap');
+  if (!el) return;
+  if (placeMap) { try { placeMap.remove(); } catch (e) {} placeMap = null; }
+  placeMarker = null;
+  if (!window.L) { el.innerHTML = '<div class="loading">الخريطة مش متاحة دلوقتي</div>'; return; }
+  placeMap = L.map(el, { zoomControl: true }).setView([26.82, 30.8], 6);
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    maxZoom: 19, attribution: '© <a href="https://www.openstreetmap.org/copyright" target="_blank">OpenStreetMap</a>'
+  }).addTo(placeMap);
+  placeMap.on('click', function (e) { setPlacePin(e.latlng.lat, e.latlng.lng, '', 15); });
+  if (placePick.lat != null && placePick.lng != null) setPlacePin(placePick.lat, placePick.lng, placePick.name, 15);
+  setTimeout(function () { try { placeMap.invalidateSize(); } catch (e) {} }, 250);
+}
+
+function composePlaceSheet() {
+  placeQuery = ''; placeResults = []; placeBusy = false;
+  placePick = { name: composeDraft.place || '', lat: composeDraft.lat, lng: composeDraft.lng };
+  openSheet(`<h3>إضافة موقع</h3>
+    <div class="field"><div class="inp">${ic('search')}<input id="plq" placeholder="دوّر بالاسم — المحلة، طنطا، كافيه…" autocomplete="off"></div></div>
+    <div class="mres" id="plres">${placeRows()}</div>
+    <div class="pmapwrap"><div id="plmap"></div>
+      <button class="phere" data-act="placeHere">${ic('gps_fixed')} مكاني الحالي</button></div>
+    <p class="mhint" id="plhint"></p>
+    <button class="btn" data-act="savePlace" style="margin-top:10px">${ic('check')} ضيف المكان</button>`);
+  paintPlace();
+  initPlaceMap();
+}
+
+document.addEventListener('input', (e) => {
+  const id = e.target && e.target.id;
+  if (id === 'musq') { musicQuery = e.target.value; clearTimeout(musicTimer); musicTimer = setTimeout(searchTracks, 380); return; }
+  if (id === 'plq') { placeQuery = e.target.value; clearTimeout(placeTimer); placeTimer = setTimeout(searchPlaces, 450); }
+});
+document.addEventListener('keydown', (e) => {
+  if (e.target && e.target.id === 'plq' && e.key === 'Enter') {
+    e.preventDefault(); clearTimeout(placeTimer); searchPlaces();
+  }
+});
 const FEELINGS = [['سعيد', 'sentiment_very_satisfied'], ['مبسوط', 'sentiment_satisfied'], ['متحمس', 'local_fire_department'],
   ['فخور', 'military_tech'], ['مرتاح', 'spa'], ['مشغول', 'work'], ['تعبان', 'battery_1_bar'], ['زعلان', 'sentiment_dissatisfied']];
 function composeFeelSheet() {
@@ -2110,10 +2278,13 @@ const ACT = {
         sticker: stk ? stk[0] : null,
         sticker_kind: stk ? stk[1] : null,
         place: composeDraft.place || myPlace(),
+        lat: composeDraft.lat == null ? null : +composeDraft.lat,
+        lng: composeDraft.lng == null ? null : +composeDraft.lng,
+        audio: composeDraft.audio || null,
         gov: me().gov || null,
         visibility: composeDraft.vis || 'all',
       });
-      composeDraft = { text: '', img: null, extra: [], video: null, sticker: null, vis: 'all', music: null, people: [], place: null, feeling: null, event: null };
+      composeDraft = { text: '', img: null, extra: [], video: null, sticker: null, vis: 'all', music: null, audio: null, people: [], place: null, lat: null, lng: null, feeling: null, event: null };
       await refreshFeed();
       go('home');
       toast('اتنشر البوست');
@@ -2145,7 +2316,40 @@ const ACT = {
   cEvent: () => composeEventSheet(),
   cLive: () => composeLiveSheet(),
   saveMusic: () => { const el = $('#musin'); const v = (el ? el.value : '').trim(); composeDraft.music = v || null; closeSheet(); composeRerender(); },
-  savePlace: () => { const el = $('#plin'); const v = (el ? el.value : '').trim(); composeDraft.place = v || null; closeSheet(); composeRerender(); },
+  pickTrack: (d) => {
+    const t = musicTracks[Number(d.i) || 0]; if (!t) return;
+    composeDraft.music = t.artist ? t.title + ' — ' + t.artist : t.title;
+    composeDraft.audio = t.audio;
+    closeSheet(); composeRerender();
+  },
+  pickDua: (d) => {
+    const t = DUAS[Number(d.i) || 0]; if (!t) return;
+    composeDraft.music = t.t + ' — ' + t.by;
+    composeDraft.audio = t.u;
+    closeSheet(); composeRerender();
+  },
+  pickPlace: (d) => {
+    const r = placeResults[Number(d.i) || 0]; if (!r) return;
+    setPlacePin(r.lat, r.lng, r.name, 15);
+    const i = $('#plq'); if (i) i.value = (r.name || '').split(',')[0].trim();
+  },
+  placeHere: () => {
+    if (!navigator.geolocation) { toast('جهازك مش بيدعم تحديد الموقع'); return; }
+    toast('بندور على مكانك...');
+    navigator.geolocation.getCurrentPosition(function (p) {
+      setPlacePin(p.coords.latitude, p.coords.longitude, '', 16);
+      toast('حددنا مكانك — تقدر تحرك الدبوس');
+    }, function () { toast('مش قادرين نحدد مكانك · اسمح بالموقع وجرب تاني'); },
+    { enableHighAccuracy: true, timeout: 10000 });
+  },
+  savePlace: () => {
+    const typed = (($('#plq') || {}).value || '').trim();
+    const name = (placePick.name || typed || '').trim();
+    composeDraft.place = name || null;
+    composeDraft.lat = placePick.lat == null ? null : +placePick.lat;
+    composeDraft.lng = placePick.lng == null ? null : +placePick.lng;
+    closeSheet(); composeRerender();
+  },
   setFeel: (d) => { composeDraft.feeling = composeDraft.feeling === d.f ? null : d.f; closeSheet(); composeRerender(); },
   saveEvent: () => {
     const n = ($('#evn') || {}).value || '';
@@ -2177,10 +2381,10 @@ const ACT = {
   clearExtra: (d) => {
     const k = d.k;
     if (k === 'people') composeDraft.people = [];
-    else if (k === 'place') composeDraft.place = null;
+    else if (k === 'place') { composeDraft.place = null; composeDraft.lat = null; composeDraft.lng = null; }
     else if (k === 'feeling') composeDraft.feeling = null;
     else if (k === 'event') composeDraft.event = null;
-    else if (k === 'music') composeDraft.music = null;
+    else if (k === 'music') { composeDraft.music = null; composeDraft.audio = null; }
     composeRerender();
   },
   liveVideo: () => { closeSheet(); pickTarget = 'video'; const el = $('#vpicker'); if (el) { el.value = ''; el.click(); } },
