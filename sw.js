@@ -2,7 +2,7 @@
 const V = 'lumma-web-v3';
 const SHELL = [
   './', 'index.html', 'app.css', 'web.css', 'app.js', 'sb.js', 'web.js', 'web-boot.js',
-  'manifest.webmanifest'
+  'manifest.webmanifest', 'icons.js'
 ];
 
 self.addEventListener('install', (e) => {
