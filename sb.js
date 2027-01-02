@@ -334,6 +334,21 @@ const SB = (function () {
   }
 
   /* ---------- friends ---------- */
+  async function friendCount() {
+    const uid = userId();
+    if (!uid) return 0;
+    const r = await fetch(URL + '/rest/v1/friendships?select=id&status=eq.accepted&or=(requester.eq.' + uid + ',addressee.eq.' + uid + ')', {
+      headers: {
+        apikey: KEY,
+        Authorization: 'Bearer ' + ((S && S.access_token) || KEY),
+        Prefer: 'count=exact',
+        Range: '0-0',
+      },
+    });
+    const cr = r.headers.get('content-range') || '';
+    const n = parseInt(String(cr).split('/')[1], 10);
+    return isNaN(n) ? 0 : n;
+  }
   async function friendships() {
     const uid = userId();
     return req('/rest/v1/friendships?select=*&or=(requester.eq.' + uid + ',addressee.eq.' + uid + ')');
@@ -568,7 +583,7 @@ const SB = (function () {
     ads: ads, createAd: createAd, craftsmen: craftsmen,
     createCraftsman: createCraftsman, uploadImage: uploadImage, uploadVideo: uploadVideo, deleteAccount: deleteAccount,
     registerDevice: registerDevice,
-    friendships: friendships, requestFriend: requestFriend, answerFriend: answerFriend,
+    friendCount: friendCount, friendships: friendships, requestFriend: requestFriend, answerFriend: answerFriend,
     removeFriend: removeFriend, profilesByIds: profilesByIds, searchPeople: searchPeople, suggestPeople,
     messagesWith: messagesWith, inbox: inbox, sendMessage: sendMessage, markMessagesRead: markMessagesRead,
     userPosts: userPosts, unreadMessages: unreadMessages, pushTo: pushTo,
