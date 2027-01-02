@@ -307,7 +307,8 @@ function niceName(n) {
   return t;
 }
 function blockedIds() {
-  return (S.blocked || []).map(b => (b && (b.id || b.uid)) || '').filter(Boolean);
+  const local = (S.blocked || []).map(b => (b && (b.id || b.uid)) || '').filter(Boolean);
+  return Array.from(new Set(local.concat(BLOCKS.ids || [])));
 }
 function isBlockedUser(uid) {
   if (!uid) return false;
@@ -591,7 +592,18 @@ const PAUSE_SVG = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="tru
 let AUDIO = { id: null, el: null, d: 0, t: 0, playing: false };
 let REEL_SOUND = { on: false };
 let liveHearts = 0, lastHeartSent = 0;
-let ADMIN = { on: false, checked: false, reports: [], loading: false };
+let ADMIN = { on: false, checked: false, reports: [], loading: false, found: [], q: '' };
+let BLOCKS = { ids: [], fetchedAt: 0 };
+
+async function refreshBlocks(force) {
+  if (!SB.loggedIn()) return;
+  if (!force && Date.now() - BLOCKS.fetchedAt < 60000) return;
+  BLOCKS.fetchedAt = Date.now();
+  try {
+    const rows = await SB.myBlocks();
+    BLOCKS.ids = (rows || []).map(r => r.blocked).filter(Boolean);
+  } catch (e) {}
+}
 
 async function refreshAdmin(force) {
   if (!SB.loggedIn()) return;
@@ -636,6 +648,18 @@ function adminScreen() {
           <button class="gbtn" data-act="admDelPost" data-id="${esc(r.post_id || '')}">حذف البوست</button>
         </div></div>`).join('')}</div>`
       : `<div class="empty-hint">مفيش بلاغات دلوقتي.</div>`}
+
+    <div class="sgroup">حجب مستخدم</div>
+    <div class="setcard" style="padding:12px 13px">
+      <div class="hint" style="margin:0 0 8px">${ic('info')} الحجب من حسابك انت — بوستات المحجوب تختفي من الفيد عنده وعندك.</div>
+      <input id="adm-userq" placeholder="اسم أو رقم موبايل" style="width:100%;height:44px;border-radius:12px;background:var(--seg);padding:0 12px;font-size:13px;color:var(--ink);margin-bottom:8px">
+      <button class="btn line" style="width:100%" data-act="admFindUser">${ic('person_search')} دوّر</button>
+      ${(ADMIN.found || []).length ? `<div style="margin-top:10px">${ADMIN.found.map(u => `<div class="setrow" style="padding:8px 0">
+          <div class="ic">${ic('person')}</div>
+          <div class="lb"><b>${esc(u.name || 'عضو لمّة')}</b><span>${esc((u.gov || '') + ' ' + (u.city || ''))}</span></div>
+          <button class="gbtn" data-act="admBlockUser" data-id="${esc(u.id)}">احجب</button>
+        </div>`).join('')}</div>` : ''}
+    </div>
 
     <div class="sgroup">حذف بوست بالـID</div>
     <div class="setcard" style="padding:12px 13px">
@@ -2518,6 +2542,7 @@ async function refreshFeed() {
   if (!CLOUD.on) return true;
   try {
     feedOffset = 0;
+    await refreshBlocks();
     const rows = await SB.feedPage(20, 0);
     S.posts = dropBlocked(rows.map(mapPost)).filter(hasContent);
     await enrichAvatars(S.posts);
@@ -2979,6 +3004,26 @@ const ACT = {
     if (!el) return;
     try { await navigator.clipboard.writeText(el.textContent || ''); toast('اتنسخت'); }
     catch (e) { toast('انسخها بإيدك'); }
+  },
+  admFindUser: async () => {
+    const q = (($('#adm-userq') || {}).value || '').trim();
+    if (q.length < 2) { toast('اكتب حرفين على الأقل'); return; }
+    ADMIN.q = q;
+    try {
+      const rows = await SB.searchPeople(q);
+      ADMIN.found = (rows || []).slice(0, 8);
+      render();
+    } catch (e) { toast('مش قادر أدوّر دلوقتي'); }
+  },
+  admBlockUser: async (d) => {
+    if (!d.id) return;
+    try {
+      await SB.blockUser(d.id);
+      toast('اتحجب');
+      await refreshBlocks(true);
+      ADMIN.found = (ADMIN.found || []).filter(u => u.id !== d.id);
+      render();
+    } catch (e) { toast('مش قادر أحجب — جرب تاني'); }
   },
   admDelReport: async (d) => {
     try { await SB.adminDeleteReport(d.id); toast('البلاغ اتمسح'); await refreshAdmin(true); }
