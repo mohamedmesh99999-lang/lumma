@@ -1243,3 +1243,50 @@ body:has(#pwa-bar) .reels{bottom:calc(var(--nav-h) + 62px)}
 .header{justify-content:space-between}
 .header .brand{position:static;transform:none;pointer-events:auto;margin-inline-end:auto}
 .header .hicons{margin-inline-start:auto}
+
+
+/* ============ شاشة البث الجديدة (١.٣.١) ============ */
+.livescreen{position:fixed;inset:0;background:#08120D;display:flex;flex-direction:column;z-index:50}
+.lstagewrap{position:relative;flex:1;min-height:0;overflow:hidden}
+.lstage{position:absolute;inset:0}
+.lstage video{width:100%;height:100%;object-fit:cover}
+.ltop{position:absolute;top:0;left:0;right:0;display:flex;align-items:flex-start;gap:8px;padding:calc(var(--sat,0px) + 10px) 12px 12px;
+  background:linear-gradient(to bottom,rgba(0,0,0,.55),rgba(0,0,0,0));z-index:5}
+.lhost{display:flex;align-items:center;gap:8px;flex:1;min-width:0}
+.lhav{width:36px;height:36px;border-radius:50%;background:#2A6A4F;color:#F8EFD9;display:flex;align-items:center;justify-content:center;
+  font-weight:800;font-size:14px;flex:0 0 auto;overflow:hidden;border:1.5px solid rgba(255,255,255,.5)}
+.lhav img{width:100%;height:100%;object-fit:cover}
+.lhinfo{min-width:0}
+.lhinfo b{display:block;color:#fff;font-size:12px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lhinfo span{display:flex;align-items:center;gap:5px;color:rgba(255,255,255,.85);font-size:9.5px;font-weight:700;margin-top:2px}
+.lhinfo .ldot{width:6px;height:6px;border-radius:50%;background:#F25C5C;display:inline-block}
+.lfbtn{height:28px;padding:0 11px;border-radius:9px;background:#C9A24B;color:#221A15;font-size:10.5px;font-weight:800;flex:0 0 auto}
+.lfbtn.on{background:rgba(255,255,255,.18);color:#fff}
+.lfbtn.end{background:#B4654A;color:#fff}
+.lclose{width:34px;height:34px;border-radius:50%;background:rgba(0,0,0,.35);color:#fff;display:flex;align-items:center;justify-content:center;flex:0 0 auto}
+.lclose .msym{font-size:19px}
+.lhearts{position:absolute;inset:0;pointer-events:none;z-index:4;overflow:hidden}
+.lheart{position:absolute;bottom:70px;font-size:20px;color:#FF5A7A;animation:lheartUp 1.8s ease-out forwards}
+@keyframes lheartUp{0%{opacity:0;transform:translateY(0) scale(.6)}20%{opacity:1}100%{opacity:0;transform:translateY(-190px) scale(1.25)}}
+.lheartbtn{position:absolute;left:14px;bottom:14px;width:44px;height:44px;border-radius:50%;background:rgba(0,0,0,.35);color:#FF5A7A;
+  display:flex;align-items:center;justify-content:center;z-index:5}
+.lheartbtn .msym{font-size:22px}
+.lchat{max-height:32vh;overflow-y:auto;padding:8px 12px;display:flex;flex-direction:column;gap:5px;background:#08120D}
+.lchat .lmsg{font-size:11.5px;color:#E8EFE9;line-height:1.6}
+.lchat .lmsg b{color:#C9A24B;margin-left:5px;font-weight:800}
+.lchat .lmsg.mine b{color:#7FC7A3}
+.lchat .lempty{font-size:11px;color:#7E8B83;text-align:center;padding:10px}
+.lbar{display:flex;align-items:center;gap:7px;padding:8px 10px calc(8px + env(safe-area-inset-bottom));background:#0E1B14;border-top:1px solid #1C2A22}
+.lbar input{flex:1;height:38px;border-radius:19px;background:#16241D;padding:0 14px;color:#fff;font-size:12px}
+.lbar input::placeholder{color:#7E8B83}
+.lbar .lbic{width:36px;height:36px;border-radius:50%;background:#16241D;color:#E8EFE9;display:flex;align-items:center;justify-content:center}
+.lbar .lbic.solid{background:var(--nile);color:#F8EFD9}
+html[data-theme="dark"] .lbar .lbic.solid{color:#15241C}
+.lbar .lbic .msym{font-size:18px}
+.ggrid{display:grid;grid-template-columns:repeat(3,1fr);gap:9px;margin-bottom:10px}
+.gift{background:var(--seg);border-radius:14px;padding:14px 6px;display:flex;flex-direction:column;align-items:center;gap:6px;font-size:24px}
+.gift span{font-size:10.5px;font-weight:700;color:var(--ink)}
+
+/* كارت الفيديو بيمسك ارتفاعه قبل ما الميتاداتا تتحمّل */
+.pvideo:not(.ready){aspect-ratio:4/5;max-height:440px}
+.pvideo:not(.ready) video{height:100%}
