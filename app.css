@@ -1290,3 +1290,9 @@ html[data-theme="dark"] .lbar .lbic.solid{color:#15241C}
 /* كارت الفيديو بيمسك ارتفاعه قبل ما الميتاداتا تتحمّل */
 .pvideo:not(.ready){aspect-ratio:4/5;max-height:440px}
 .pvideo:not(.ready) video{height:100%}
+
+
+/* ============ شاشة الإدارة ============ */
+.tmpwrap{margin-top:6px}
+.tmppass{font-family:monospace;font-size:16px;font-weight:800;letter-spacing:1px;color:var(--ink);
+  background:var(--seg);border-radius:12px;padding:10px 12px;margin-bottom:8px;direction:ltr;text-align:center;user-select:all}
