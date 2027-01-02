@@ -1296,3 +1296,24 @@ html[data-theme="dark"] .lbar .lbic.solid{color:#15241C}
 .tmpwrap{margin-top:6px}
 .tmppass{font-family:monospace;font-size:16px;font-weight:800;letter-spacing:1px;color:var(--ink);
   background:var(--seg);border-radius:12px;padding:10px 12px;margin-bottom:8px;direction:ltr;text-align:center;user-select:all}
+
+
+/* ============ الفيد في الفيد: أول فريم فورًا + إطار مليان ============ */
+.pvideo{background:#0B1510;aspect-ratio:544/440}
+.pvideo .pv{width:100%;height:100%;object-fit:contain;background:#0B1510;max-height:none;border-radius:0}
+.pvideo:not(.ready){aspect-ratio:544/440}
+.pvideo .vspin{background:rgba(11,21,16,.35)}
+
+/* أفاتار: الحرف ظاهر ورا الصورة لحد ما تحمّل */
+.av,.rav,.cav,.mav,.lhav,.gcover{position:relative}
+.avi{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-weight:800}
+.av img,.rav img,.cav img,.mav img{position:relative;z-index:1;width:100%;height:100%;object-fit:cover;border-radius:inherit;background:var(--wheat-soft)}
+
+/* مصغّرات بوستاتي في البروفايل */
+.mypost{cursor:pointer}
+.mprow{display:flex;align-items:flex-start;gap:10px}
+.mpcol{flex:1;min-width:0}
+.mthumb{position:relative;width:74px;height:74px;border-radius:12px;overflow:hidden;background:var(--wheat-soft);flex:0 0 auto;display:flex;align-items:center;justify-content:center}
+.mthumb img,.mthumb video{width:100%;height:100%;object-fit:cover;display:block}
+.mthumb.aud{color:var(--nile);font-size:26px}
+.mplay{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#fff;background:rgba(0,0,0,.28);font-size:26px}
