@@ -51,3 +51,14 @@
 body { overscroll-behavior-y: none; }
 /* the app already handles its own scrolling; no rubber-band on desktop */
 html { scrollbar-width: thin; }
+
+/* ---------- إصلاح متغيّرات الثيم الفاتح ----------
+   app.css بيتحمّل قبل web.css، والمتغيّرات دي بتتعرّف هنا كمان عشان
+   مايحصلش أي التباس في ترتيب التحميل. الوضع المظلم في app.css بيلغيها. */
+:root{
+  --nile:#1E4D3B; --nile-d:#143528; --nile-soft:#E7EFE9; --nile-tint:#F1F6F2;
+  --wheat:#C9A24B; --wheat-soft:#F8EFD9; --clay:#B4654A; --clay-soft:#F7E7E1;
+  --papyrus:#FFFFFF; --card:#FFFFFF; --ink:#16241D; --muted:#7E8B83; --line:#ECE7DB;
+  --line-2:#F3F1E9; --ink-2:#22352C; --muted-2:#9AA398; --seg:#F1ECE0;
+  --wheat-ink:#8A6A1E; --clay-ink:#9B3D22;
+}
