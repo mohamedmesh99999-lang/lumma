@@ -1631,7 +1631,7 @@ function profileScreen() {
         <div class="stat"><b>${S.followers || 0}</b><span>متابع</span></div>
       </div>
       <div class="pbtns">
-        <button class="pbtn solid" data-act="editName">${ic('edit')} عدّل حسابك</button>
+        <button class="pbtn solid" data-act="editName">${ic('edit')} تعديل الحساب</button>
         <button class="pbtn line" data-act="shareApp">${ic('share')} شارك</button>
       </div>
       <div class="ptabs">
@@ -1816,7 +1816,7 @@ function storyBar() {
       <span>${esc((g.name || '').split(' ')[0])}</span>
     </button>`).join('')}
     <button class="st" data-act="addStory">
-      <div class="stc add">${mine && mine.items[0] ? `<img src="${esc(mine.items[0].img || '')}" alt="">` : ic('add')}</div>
+      <div class="stc add">${(mine && mine.items[0] && mine.items[0].img) ? `<img src="${esc(mine.items[0].img)}" alt="" onerror="this.remove()">` : ic('add')}</div>
       <span>${mine ? 'حالتك' : 'إنشاء حالة'}</span>
     </button>
   </div>`;
