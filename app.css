@@ -1233,3 +1233,7 @@ html[data-theme="dark"] #app{box-shadow:none}
 /* شريط «ثبّت لمّة» مايغطّيش البوستات */
 body:has(#pwa-bar) .scroll{padding-bottom:calc(var(--nav-h) + 104px)}
 body:has(#pwa-bar) .reels{bottom:calc(var(--nav-h) + 62px)}
+
+
+/* ============ أيقونات اتجاهية معكوسة صح في RTL ============ */
+.rtl-flip{transform:scaleX(-1)}
