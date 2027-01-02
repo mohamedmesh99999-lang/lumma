@@ -125,7 +125,7 @@ function legalSheet(kind) {
     '<button class="btn line" data-act="openLegal" data-kind="' + kind + '" style="margin-top:12px">افتح الصفحة كاملة</button>');
 }
 
-const APP_VERSION = '1.3.5';
+const APP_VERSION = '1.3.6';
 const APP_CODE = 40;
 const UPDATE_FEED = 'https://raw.githubusercontent.com/mohamedmesh99999-lang/lumma-releases/main/version.json';
 
@@ -1973,8 +1973,10 @@ function storyBar() {
       <span>${esc((g.name || '').split(' ')[0])}</span>
     </button>`).join('')}
     <button class="st" data-act="addStory">
-      <div class="stc add">${(mine && mine.items[0] && mine.items[0].img) ? `<img src="${esc(mine.items[0].img)}" alt="" onerror="this.remove()">` : ic('add')}</div>
-      <span>${mine ? 'حالتك' : 'إنشاء حالة'}</span>
+      <div class="stc add">${(mine && mine.items[0] && mine.items[0].img)
+        ? `<img src="${esc(mine.items[0].img)}" alt="" onerror="this.remove()">`
+        : `<span class="playc">${ic('play_arrow', 'fill')}</span>`}<i class="plusb">${ic('add')}</i></div>
+      <span>حالتك</span>
     </button>
   </div>`;
 }
