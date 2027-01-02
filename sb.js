@@ -310,7 +310,7 @@ const SB = (function () {
     return URL + '/storage/v1/object/public/lumma/' + path;
   }
 
-  async function uploadImage(dataUrl, folder) {
+  async function uploadImage(dataUrl, folder, opts) {
     if (!dataUrl || String(dataUrl).indexOf('data:') !== 0) return null;
     const m = /^data:(image\/[a-z0-9.+-]+);base64,(.*)$/i.exec(String(dataUrl));
     if (!m) return null;
@@ -330,7 +330,25 @@ const SB = (function () {
       body: bytes,
     });
     if (!r.ok) throw new Error(await r.text());
+    /* صورة لبوست مش عام: بنسجّل المسار بس، واللينك الموقّت بيتولد وقت العرض */
+    if (opts && opts.private) return 'sb://' + path;
     return URL + '/storage/v1/object/public/lumma/' + path;
+  }
+  async function signedUrl(path, expires) {
+    const r = await fetch(URL + '/storage/v1/object/sign/lumma/' + path, {
+      method: 'POST',
+      headers: {
+        apikey: KEY,
+        Authorization: 'Bearer ' + (S && S.access_token ? S.access_token : KEY),
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ expiresIn: expires || 3600 }),
+    });
+    if (!r.ok) throw new Error(await r.text());
+    const d = await r.json();
+    const su = String((d && d.signedURL) || '');
+    if (!su) throw new Error('no signed url');
+    return URL + '/storage/v1' + (su.charAt(0) === '/' ? su : '/' + su);
   }
 
   /* ---------- friends ---------- */
@@ -629,7 +647,7 @@ const SB = (function () {
     searchAds: searchAds, deleteAd: deleteAd, deleteMyUploads: deleteMyUploads,
     setReaction: setReaction, addComment: addComment,
     ads: ads, createAd: createAd, craftsmen: craftsmen,
-    createCraftsman: createCraftsman, uploadImage: uploadImage, uploadVideo: uploadVideo, deleteAccount: deleteAccount,
+    createCraftsman: createCraftsman, uploadImage: uploadImage, signedUrl: signedUrl, uploadVideo: uploadVideo, deleteAccount: deleteAccount,
     registerDevice: registerDevice,
     friendCount: friendCount, myBlocks: myBlocks, blockUser: blockUser, unblockUser: unblockUser, isAdmin: isAdmin, adminReports: adminReports,
     adminDeleteReport: adminDeleteReport, adminDeletePost: adminDeletePost, resetPass: resetPass,
