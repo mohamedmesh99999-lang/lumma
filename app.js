@@ -125,7 +125,7 @@ function legalSheet(kind) {
     '<button class="btn line" data-act="openLegal" data-kind="' + kind + '" style="margin-top:12px">افتح الصفحة كاملة</button>');
 }
 
-const APP_VERSION = '1.3.8';
+const APP_VERSION = '1.3.9';
 const APP_CODE = 40;
 const UPDATE_FEED = 'https://raw.githubusercontent.com/mohamedmesh99999-lang/lumma-releases/main/version.json';
 
@@ -322,6 +322,33 @@ function dropBlocked(list) {
 function hasContent(p) {
   return !!(String(p.body || '').trim() || p.img || p.video || p.audio || p.sticker);
 }
+const STORY_BUCKET = 'posts_private';
+/* pv:<uid>/f/stories/<file>  →  signed URL (صلاحية ساعة، مع كاش في الجلسة) */
+async function storyMediaUrl(v) {
+  const s = String(v || '');
+  if (!s) return '';
+  if (s.indexOf('pv:') === 0) {
+    const path = s.slice(3);
+    const key = 'lm.pv.' + path;
+    try {
+      const c = JSON.parse(sessionStorage.getItem(key) || 'null');
+      if (c && c.u && c.e > Date.now() + 60000) return c.u;
+    } catch (e) {}
+    try {
+      const u = await SB.signObject(STORY_BUCKET, path, 3600);
+      try { sessionStorage.setItem(key, JSON.stringify({ u: u, e: Date.now() + 3540000 })); } catch (e) {}
+      return u;
+    } catch (e) {
+      /* مش صاحبها ولا صديق مقبول — السيرفر رفض التوقيع */
+      return '';
+    }
+  }
+  if (s.indexOf('sb://') === 0) {
+    try { return await SB.signedUrl(s.slice(5), 3600); } catch (e) { return ''; }
+  }
+  return s;
+}
+
 async function resolvePrivateMedia(list) {
   const items = (list || []).filter(p => p && String(p.img || '').indexOf('sb://') === 0 && !p.imgSigned);
   for (const p of items) {
@@ -1973,8 +2000,8 @@ function storyBar() {
       <span>${esc((g.name || '').split(' ')[0])}</span>
     </button>`).join('')}
     <button class="st" data-act="addStory">
-      <div class="stc add">${(mine && mine.items[0] && mine.items[0].img)
-        ? `<img src="${esc(mine.items[0].img)}" alt="" onerror="this.remove()">`
+      <div class="stc add">${(mine && mine.items[0] && (mine.items[0].media || mine.items[0].img))
+        ? `<img src="${esc(mine.items[0].media || mine.items[0].img)}" alt="" onerror="this.remove()">`
         : `<span class="playc">${ic('play_arrow', 'fill')}</span>`}<i class="plusb">${ic('add')}</i></div>
       <span>حالتك</span>
     </button>
@@ -1996,6 +2023,15 @@ async function refreshStories() {
       map[r.user_id].items.push(r);
     });
     storyGroups = order.map(id => map[id]);
+    for (const g of storyGroups) {
+      for (const it of g.items) {
+        if (it.video) { it.media = await storyMediaUrl(it.video); it.kind = 'video'; }
+        else if (it.img) { it.media = await storyMediaUrl(it.img); it.kind = 'image'; }
+        else { it.media = ''; it.kind = ''; }
+      }
+      g.items = g.items.filter(it => it.media);
+    }
+    storyGroups = storyGroups.filter(g => g.items.length);
     storiesFetchedAt = Date.now();
     if (screen === 'home' || screen === 'feedfriends') render();
   } catch (e) { console.warn('stories', e); }
@@ -2010,9 +2046,10 @@ function renderStoryViewer() {
   const el = $('#sv');
   if (!el || !storyOpen) return;
   const it = storyOpen.items[storyPos];
-  const media = it.video
-    ? `<video src="${esc(it.video)}" autoplay playsinline controls></video>`
-    : `<img src="${esc(it.img)}" alt="">`;
+  const src = it.media || '';
+  const media = it.kind === 'video'
+    ? `<video src="${esc(src)}" autoplay playsinline controls></video>`
+    : `<img src="${esc(src)}" alt="">`;
   el.innerHTML = `<div class="svbar"><i style="width:${Math.round(((storyPos + 1) / storyOpen.items.length) * 100)}%"></i></div>
     <div class="svhead"><div class="mav sm">${esc((storyOpen.name || 'م').charAt(0))}</div>
       <div><div class="svn">${esc(storyOpen.name)}</div><div class="svt">${esc(rel(it.created_at))}</div></div>
@@ -3670,7 +3707,7 @@ $('#vpicker').addEventListener('change', (e) => {
       (async () => {
         try {
           toast('بنرفع الحالة...');
-          const url = await SB.uploadVideo(r.result, 'stories');
+          const url = await SB.uploadPrivate(r.result, 'stories', true);
           await SB.addStory({ user_id: SB.userId(), video: url });
           await refreshStories();
           toast('الحالة اتنشرت');
@@ -3706,7 +3743,7 @@ $('#picker').addEventListener('change', (e) => {
           try {
             toast('بنرفع الحالة...');
             const isVid = pickTarget === 'story-video';
-            const url = isVid ? await SB.uploadVideo(data, 'stories') : await SB.uploadImage(data, 'stories');
+            const url = await SB.uploadPrivate(data, 'stories', isVid);
             await SB.addStory(isVid ? { user_id: SB.userId(), video: url } : { user_id: SB.userId(), img: url });
             await refreshStories();
             toast('الحالة اتنشرت');
