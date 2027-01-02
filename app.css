@@ -1335,3 +1335,10 @@ html[data-theme="dark"] .lbar .lbic.solid{color:#15241C}
 .rheart.pop{animation:heartPop .85s cubic-bezier(.2,.8,.3,1)}
 @keyframes heartPop{0%{opacity:0;transform:scale(.35)}22%{opacity:1;transform:scale(1.18)}
   55%{opacity:1;transform:scale(1)}100%{opacity:0;transform:scale(1.06)}}
+
+/* دائرة «حالتك» زي التطبيق: دايرة غامقة + مثلث تشغيل + بادج + */
+.stc.add{position:relative;border:none;background:#12211A;color:#fff;font-size:24px}
+.stc.add .playc{display:flex;align-items:center;justify-content:center;font-size:26px}
+.stc.add .plusb{position:absolute;bottom:-3px;left:-3px;width:21px;height:21px;border-radius:50%;
+  background:var(--nile);color:#fff;display:flex;align-items:center;justify-content:center;border:2px solid #FAF7F0;font-style:normal}
+.stc.add .plusb .msym{font-size:13px}
