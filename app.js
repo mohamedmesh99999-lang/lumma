@@ -125,7 +125,7 @@ function legalSheet(kind) {
     '<button class="btn line" data-act="openLegal" data-kind="' + kind + '" style="margin-top:12px">افتح الصفحة كاملة</button>');
 }
 
-const APP_VERSION = '1.2.35';
+const APP_VERSION = '1.3.1';
 const APP_CODE = 40;
 const UPDATE_FEED = 'https://raw.githubusercontent.com/mohamedmesh99999-lang/lumma-releases/main/version.json';
 
@@ -223,7 +223,7 @@ function locateMe() {
 /* ---------------- state ---------------- */
 let S = load();
 let screen = 'home';
-let composeDraft = { text: '', img: null, extra: [], video: null, sticker: null, vis: 'all', music: null, audio: null, people: [], place: null, lat: null, lng: null, feeling: null, event: null };
+let composeDraft = { text: '', img: null, extra: [], video: null, sticker: null, vis: 'friends', music: null, audio: null, people: [], place: null, lat: null, lng: null, feeling: null, event: null };
 let govFilter = '';
 let storyGroups = [], storiesFetchedAt = 0, storyOpen = null, storyPos = 0;
 let viewUser = null, viewUserPosts = [], notifData = { requests: [], unread: [] }, notifFetchedAt = 0;
@@ -306,6 +306,21 @@ function niceName(n) {
   if (/^[+0-9\s()\-]{7,}$/.test(t)) return 'عضو لمّة';   /* رقم موبايل بدل اسم */
   return t;
 }
+function blockedIds() {
+  return (S.blocked || []).map(b => (b && (b.id || b.uid)) || '').filter(Boolean);
+}
+function isBlockedUser(uid) {
+  if (!uid) return false;
+  return blockedIds().indexOf(uid) !== -1;
+}
+function dropBlocked(list) {
+  const b = blockedIds();
+  if (!b.length) return list || [];
+  return (list || []).filter(p => !isBlockedUser(p.author));
+}
+function hasContent(p) {
+  return !!(String(p.body || '').trim() || p.img || p.video || p.audio || p.sticker);
+}
 function mapPost(p) {
   const uid = SB.userId();
   const mine = (p.reactions || []).find(r => r.user_id === uid);
@@ -362,7 +377,7 @@ function nav(active) {
 /* ---------------- home ---------------- */
 /* ---------------- ريلز: فيديوهات عمودية بالسكرول ---------------- */
 function reelsScreen() {
-  const vids = S.posts.filter(p => p.video);
+  const vids = dropBlocked(S.posts.filter(p => p.video)).filter(hasContent);
   if (!vids.length) {
     return `<div class="scroll"><div class="emptywrap">
       <h2>لسه مفيش ريلز</h2>
@@ -574,6 +589,8 @@ function paintReaction(p) {
 const PLAY_SVG = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13a1 1 0 0 0 1.53.85l10-6.5a1 1 0 0 0 0-1.7l-10-6.5A1 1 0 0 0 8 5.5Z"/></svg>';
 const PAUSE_SVG = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1.3"/><rect x="14" y="5" width="4" height="14" rx="1.3"/></svg>';
 let AUDIO = { id: null, el: null, d: 0, t: 0, playing: false };
+let REEL_SOUND = { on: false };
+let liveHearts = 0, lastHeartSent = 0;
 
 function musicTitleOf(p) {
   const m = /موسيقى:\s*([^\n]+)/.exec(String((p && p.text) || ''));
@@ -762,7 +779,7 @@ function bindVideos() {
         if (en.isIntersecting) {
           /* واحد بس بيشتغل: وقّف أي فيديو تاني */
           vids.forEach(o => { if (o !== v) { try { o.pause(); } catch (e) {} } });
-          v.muted = true;
+          v.muted = !REEL_SOUND.on;
           const pr = v.play();
           if (pr && pr.catch) pr.catch(() => {});
         } else {
@@ -778,6 +795,7 @@ function bindVideos() {
       const box = v.parentNode;
       const spin = box ? box.querySelector('.vspin') : null;
       const ready = () => { if (spin) spin.classList.add('off'); };
+      v.addEventListener('loadedmetadata', () => { if (box) box.classList.add('ready'); });
       v.addEventListener('loadeddata', ready);
       v.addEventListener('playing', ready);
       v.addEventListener('canplay', ready);
@@ -824,19 +842,36 @@ function liveScreen() {
   const r = liveRoom;
   if (!r) return `<div class="scroll"><div class="empty-hint" style="padding:60px 20px;text-align:center">البث خلص</div></div>`;
   const row = r.row || {};
+  const hostId = row.host || '';
+  const hostName = row.host_name || 'صاحب البث';
+  const isHost = r.role === 'host';
+  const following = (friendsData.list || []).some(f => f.id === hostId);
   return `<div class="livescreen">
     <div class="lstagewrap">
       <div id="liveStage" class="lstage"></div>
-      <div class="lbadge"><span class="ldot"></span> مباشر · <b id="liveViewers">${fmt(row.viewers || 0)}</b></div>
-      <button class="lclose" data-act="closeLive" aria-label="خروج">${ic('close')}</button>
-    </div>
-    <div class="lmeta">
-      <div class="lmtxt"><b>${esc(row.title || 'بث مباشر')}</b><span>${esc(row.host_name || '')}</span></div>
-      ${r.role === 'host' ? `<button class="lend" data-act="endLive">إنهاء البث</button>` : ''}
+      <div class="ltop">
+        <div class="lhost">
+          <div class="lhav">${row.host_avatar ? `<img src="${esc(row.host_avatar)}" alt="">` : esc(hostName.charAt(0))}</div>
+          <div class="lhinfo">
+            <b>${esc(hostName)} ${row.verified ? ic('verified', 'fill') : ''}</b>
+            <span><i class="ldot"></i> <b id="liveViewers">${fmt(row.viewers || 0)}</b> بيشوفوا · <b id="liveHearts">0</b> قلب</span>
+          </div>
+          ${isHost ? `<button class="lfbtn end" data-act="endLive">إنهاء</button>`
+            : `<button class="lfbtn${following ? ' on' : ''}" data-act="followHost" data-id="${esc(hostId)}">${following ? 'بتتابعه' : 'متابعة'}</button>`}
+        </div>
+        <button class="lclose" data-act="closeLive" aria-label="خروج">${ic('close')}</button>
+      </div>
+      <div class="lhearts" id="liveHeartBox"></div>
+      <button class="lheartbtn" data-act="liveHeart" aria-label="قلب">${ic('favorite')}</button>
     </div>
     <div class="lchat" id="liveChat"></div>
-    <div class="linput"><input id="livemsg" placeholder="اكتب تعليق…" autocomplete="off">
-      <button data-act="sendLiveMsg" aria-label="إرسال">${ic('send')}</button></div>
+    <div class="lbar">
+      <input id="livemsg" placeholder="اكتب…" autocomplete="off">
+      <button class="lbic" data-act="liveGift" aria-label="هدية">${ic('celebration')}</button>
+      <button class="lbic" data-act="liveMusic" aria-label="موسيقى">${ic('music_note')}</button>
+      <button class="lbic" data-act="shareSheet" data-id="${esc(row.id)}" aria-label="مشاركة">${ic('share')}</button>
+      <button class="lbic solid" data-act="sendLiveMsg" aria-label="إرسال">${ic('send')}</button>
+    </div>
   </div>`;
 }
 function bindLiveInput() {
@@ -1615,7 +1650,7 @@ function plural(n, one, two, few, many) {
 }
 
 function profileScreen() {
-  const mine = S.posts.filter(p => p.my);
+  const mine = dropBlocked(S.posts.filter(p => p.my)).filter(hasContent);
   const nm = me().name || 'عضو لمّة';
   return `<div class="scroll">
     <div class="cover" data-act="pickCover">${me().cover ? `<img src="${esc(me().cover)}" alt="">` : `<img src="cover.svg" alt="">`}
@@ -1628,7 +1663,7 @@ function profileScreen() {
       <div class="pmeta">${ic('place')} ${esc(myPlace())}</div>
       <div class="stats">
         <div class="stat"><b>${mine.length}</b><span>بوست</span></div>
-        <div class="stat"><b>${friendsData.list.length}</b><span>صاحب</span></div>
+        <div class="stat"><b>${(friendsData.count != null ? friendsData.count : friendsData.list.length)}</b><span>صاحب</span></div>
         <div class="stat"><b>${S.followers || 0}</b><span>متابع</span></div>
       </div>
       <div class="pbtns">
@@ -1744,6 +1779,7 @@ async function refreshFriends(force) {
       incoming: inc.map(r => ({ id: r.requester, fid: r.id, name: nm(r.requester), gov: gv(r.requester), city: ct(r.requester) })),
       outgoing: out.map(r => ({ id: r.addressee, fid: r.id, name: nm(r.addressee), gov: gv(r.addressee), city: ct(r.addressee) })),
     };
+    friendsData.count = await SB.friendCount().catch(() => friendsData.list.length);
     if (!friendsData.list.length && !peopleSuggest.length) {
       peopleSuggest = await SB.suggestPeople(6).catch(() => []);
     }
@@ -2423,7 +2459,7 @@ async function refreshFeed() {
   try {
     feedOffset = 0;
     const rows = await SB.feedPage(20, 0);
-    S.posts = rows.map(mapPost);
+    S.posts = dropBlocked(rows.map(mapPost)).filter(hasContent);
     await enrichAvatars(S.posts);
     showNet(!netUp());
     save();
@@ -2606,10 +2642,17 @@ const ACT = {
   sound: (d, el) => {
     const wrap = el && el.closest ? el.closest('.pvideo') : null;
     const v = wrap ? wrap.querySelector('video') : null;
-    if (!v) return;
-    v.muted = !v.muted;
-    if (!v.muted) { const pr = v.play(); if (pr && pr.catch) pr.catch(() => {}); }
-    if (el) el.innerHTML = v.muted ? ic('volume_off') : ic('volume_up');
+    if (v) {
+      v.muted = !v.muted;
+      REEL_SOUND.on = !v.muted;
+      if (!v.muted) { const pr = v.play(); if (pr && pr.catch) pr.catch(() => {}); }
+      if (el) el.innerHTML = v.muted ? ic('volume_off') : ic('volume_up');
+    } else {
+      REEL_SOUND.on = !REEL_SOUND.on;
+      document.querySelectorAll('video.pv').forEach(x => { x.muted = !REEL_SOUND.on; });
+      if (el) el.innerHTML = REEL_SOUND.on ? ic('volume_up') : ic('volume_off');
+      toast(REEL_SOUND.on ? 'الصوت شغال' : 'الصوت مقفول');
+    }
   },
   locate: () => locateMe(),
   google: () => {
@@ -2793,7 +2836,7 @@ const ACT = {
         gov: me().gov || null,
         visibility: composeDraft.vis || 'all',
       });
-      composeDraft = { text: '', img: null, extra: [], video: null, sticker: null, vis: 'all', music: null, audio: null, people: [], place: null, lat: null, lng: null, feeling: null, event: null };
+      composeDraft = { text: '', img: null, extra: [], video: null, sticker: null, vis: 'friends', music: null, audio: null, people: [], place: null, lat: null, lng: null, feeling: null, event: null };
       await refreshFeed();
       go('home');
       toast('اتنشر البوست');
@@ -2845,6 +2888,53 @@ const ACT = {
     liveMsgsSeen = 0;
     go('live');
     await joinAgora();
+  },
+  liveHeart: async () => {
+    const box = $('#liveHeartBox');
+    if (box) {
+      const h = document.createElement('span');
+      h.className = 'lheart';
+      h.textContent = '❤';
+      h.style.left = (12 + Math.random() * 60) + '%';
+      box.appendChild(h);
+      setTimeout(() => h.remove(), 1800);
+    }
+    liveHearts++;
+    const el = $('#liveHearts'); if (el) el.textContent = String(liveHearts);
+    const now = Date.now();
+    if (liveRoom && now - lastHeartSent > 1500) {
+      lastHeartSent = now;
+      try { await SB.addLiveMsg({ live_id: liveRoom.row.id, uid: SB.userId() || ('g' + now), name: me().name || 'مشاهد', body: '❤️' }); } catch (e) {}
+    }
+  },
+  liveGift: () => {
+    openSheet(`<h3>ابعت هدية</h3>
+      <div class="ggrid">
+        <button class="gift" data-act="sendGift" data-g="🌹 وردة">🌹<span>وردة</span></button>
+        <button class="gift" data-act="sendGift" data-g="🌹🌹🌹 باقة ورد">💐<span>باقة ورد</span></button>
+        <button class="gift" data-act="sendGift" data-g="🎁 هدية">🎁<span>هدية</span></button>
+      </div>
+      <div class="hint">${ic('info')} الهدايا مجانية ومابتكلّفش حاجة.</div>`);
+  },
+  sendGift: async (d) => {
+    closeSheet();
+    if (!liveRoom) return;
+    try {
+      await SB.addLiveMsg({ live_id: liveRoom.row.id, uid: SB.userId() || ('g' + Date.now()), name: me().name || 'مشاهد', body: d.g });
+      const rows = await SB.liveMsgs(liveRoom.row.id);
+      liveRoom.msgs = rows || liveRoom.msgs;
+      paintLiveChat();
+      toast('اتبعتت الهدية');
+    } catch (e) { toast('مش قادر أبعت الهدية'); }
+  },
+  liveMusic: () => toast('الموسيقى في البث لسه مش متاحة على الويب'),
+  followHost: async (d) => {
+    if (!d.id) return;
+    try {
+      await SB.requestFriend(d.id);
+      toast('اتبعت طلب متابعة لصاحب البث');
+      refreshFriends().then(() => { if (screen === 'live') render(); });
+    } catch (e) { toast('مش قادر أتابع دلوقتي'); }
   },
   closeLive: () => leaveLive(true),
   endLive: () => leaveLive(true),
@@ -3057,7 +3147,7 @@ const ACT = {
       toast('اتسجلت، أهلاً بيك');
     } catch (e) { toast('التسجيل ما نفعش، جرب تاني'); }
   },
-  cancelCompose: () => { composeDraft = { text: '', img: null, extra: [], video: null, sticker: null }; go('home'); },
+  cancelCompose: () => { composeDraft = { text: '', img: null, extra: [], video: null, sticker: null, vis: 'friends' }; go('home'); },
   react: async (d) => {
     const p = S.posts.find(x => x.id === d.id); if (!p) return;
     const l = d.label;
