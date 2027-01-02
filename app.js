@@ -1238,6 +1238,9 @@ function userScreen() {
   else if (rel === 'incoming') btn = `<button class="pbtn solid" data-act="answerFriend" data-id="${esc(friendReqId(u.id))}" data-accept="1">${ic('check')} اقبل الصداقة</button>`;
   else btn = `<button class="pbtn solid" data-act="addFriend" data-id="${esc(u.id)}">${ic('person_add')} أضفه صديق</button>
     <button class="pbtn line" data-act="openChat" data-id="${esc(u.id)}" data-name="${esc(u.name || '')}">${ic('chat_bubble')} رسالة</button>`;
+  const blockedThis = (BLOCKS.ids || []).indexOf(u.id) !== -1;
+  const blockBtn = (u.id && u.id !== SB.userId())
+    ? `<button class="pbtn line" data-act="${blockedThis ? 'unblockThisUser' : 'blockThisUser'}" data-id="${esc(u.id)}">${ic('block')} ${blockedThis ? 'إلغاء الحجب' : 'احجب'}</button>` : '';
   return `<div class="scroll">
     <div class="cover"><img src="${esc(u.cover || 'cover.svg')}" alt=""></div>
     <div class="pwrap">
@@ -1247,7 +1250,7 @@ function userScreen() {
       <div class="stats">
         <div class="stat"><b>${viewUserPosts.length}</b><span>بوست</span></div>
       </div>
-      <div class="pbtns">${btn}</div>
+      <div class="pbtns">${btn}${blockBtn}</div>
       <div class="shead" style="margin-top:14px"><div class="t">بوستاته</div></div>
       ${viewUserPosts.length ? viewUserPosts.map(postCard).join('')
         : `<div class="empty-hint">لسه منشرش حاجة</div>`}
@@ -3004,6 +3007,24 @@ const ACT = {
     if (!el) return;
     try { await navigator.clipboard.writeText(el.textContent || ''); toast('اتنسخت'); }
     catch (e) { toast('انسخها بإيدك'); }
+  },
+  blockThisUser: async (d) => {
+    if (!d.id) return;
+    try {
+      await SB.blockUser(d.id);
+      await refreshBlocks(true);
+      toast('اتحجب — بوستاته اختفت من الفيد');
+      render();
+    } catch (e) { toast('مش قادر أحجب، جرب تاني'); }
+  },
+  unblockThisUser: async (d) => {
+    if (!d.id) return;
+    try {
+      await SB.unblockUser(d.id);
+      await refreshBlocks(true);
+      toast('اتفك الحجب');
+      render();
+    } catch (e) { toast('مش قادر أفك الحجب'); }
   },
   admFindUser: async () => {
     const q = (($('#adm-userq') || {}).value || '').trim();
