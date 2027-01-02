@@ -603,9 +603,9 @@ let REEL_SOUND = { on: false };
 let liveHearts = 0, lastHeartSent = 0;
 let LIVE_MUSIC = { el: null, id: null };
 const LIVE_TRACKS = [
-  { id: 'calm1', name: 'هدوء ١' },
-  { id: 'calm2', name: 'هدوء ٢' },
-  { id: 'calm3', name: 'هدوء ٣' },
+  { id: 'a1', name: 'هدوء ١' },
+  { id: 'a2', name: 'هدوء ٢' },
+  { id: 'a3', name: 'هدوء ٣' },
 ];
 function stopLiveMusic() {
   if (LIVE_MUSIC.el) { try { LIVE_MUSIC.el.pause(); } catch (e) {} }
