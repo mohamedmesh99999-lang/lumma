@@ -153,7 +153,17 @@ const SB = (function () {
     setSession(S);
     return u;
   }
-  function signOut() { setSession(null); }
+  /* خروج: نلغي الـrefresh token على السيرفر كمان، مش بنمسحه من المتصفح بس */
+  function signOut() {
+    const t = S && S.access_token;
+    setSession(null);
+    if (!t) return Promise.resolve();
+    return fetch(URL + '/auth/v1/logout?scope=global', {
+      method: 'POST',
+      headers: { apikey: KEY, Authorization: 'Bearer ' + t, 'Content-Type': 'application/json' },
+      body: '{}',
+    }).catch(() => {});
+  }
 
   /* ---------- profile ---------- */
   async function ensureProfile(gov, displayName) {
@@ -197,28 +207,36 @@ const SB = (function () {
   async function deleteAd(id) {
     return req('/rest/v1/ads?id=eq.' + encodeURIComponent(id), { method: 'DELETE' });
   }
+  /* بيمشي على مجلد المستخدم في الـbucket بكل مستوياته ويمسح كل الملفات */
   async function deleteMyUploads() {
     const uid = userId();
-    if (!uid) return;
-    try {
-      const list = await req('/storage/v1/object/list/lumma', {
-        method: 'POST', body: { prefix: uid, limit: 100 },
-      });
-      const names = (list || []).map(o => o && o.name).filter(Boolean);
-      if (!names.length) return;
-      // walk one level deeper (uid/posts/<file>)
-      const all = [];
-      for (const n of names) {
-        if (/\.(jpg|png|jpeg)$/i.test(n)) { all.push(uid + '/' + n); continue; }
-        const sub = await req('/storage/v1/object/list/lumma', {
-          method: 'POST', body: { prefix: uid + '/' + n, limit: 200 },
-        });
-        (sub || []).forEach(o => { if (o && o.name) all.push(uid + '/' + n + '/' + o.name); });
+    if (!uid) return 0;
+    const files = [];
+    async function walk(prefix, depth) {
+      let rows = [];
+      try {
+        rows = await req('/storage/v1/object/list/lumma', {
+          method: 'POST', body: { prefix: prefix, limit: 1000 },
+        }) || [];
+      } catch (e) { rows = []; }
+      for (const o of rows) {
+        if (!o || !o.name) continue;
+        const full = prefix + '/' + o.name;
+        const isFile = o.id || (o.metadata && Object.keys(o.metadata).length) || /\.(jpg|jpeg|png|webp|gif|mp4|mov|webm|mp3|m4a|aac|wav|ogg)$/i.test(o.name);
+        if (isFile) files.push(full);
+        else if (depth > 0) await walk(full, depth - 1);
       }
-      if (all.length) {
-        await req('/storage/v1/object/lumma', { method: 'DELETE', body: { prefixes: all } });
-      }
-    } catch (e) {}
+    }
+    await walk(uid, 3);
+    let done = 0;
+    for (let i = 0; i < files.length; i += 100) {
+      const chunk = files.slice(i, i + 100);
+      try {
+        await req('/storage/v1/object/lumma', { method: 'DELETE', body: { prefixes: chunk } });
+        done += chunk.length;
+      } catch (e) {}
+    }
+    return done;
   }
   async function feed(limit) {
     const q = '/rest/v1/posts?select=*,reactions(user_id,label),comments(id,name,body,created_at,user_id)' +
@@ -530,7 +548,11 @@ const SB = (function () {
 
   /* ---------- account ---------- */
   async function deleteAccount() {
-    return req('/rest/v1/rpc/delete_my_account', { method: 'POST', body: {} });
+    /* الملفات الأول — بعد حذف الحساب مش هيبقى فيه توكن يسمح بالمسح */
+    let removed = 0;
+    try { removed = await deleteMyUploads(); } catch (e) {}
+    const r = await req('/rest/v1/rpc/delete_my_account', { method: 'POST', body: {} });
+    return { removed: removed, result: r };
   }
 
   /* ---------- بث مباشر ---------- */
@@ -647,7 +669,7 @@ const SB = (function () {
     searchAds: searchAds, deleteAd: deleteAd, deleteMyUploads: deleteMyUploads,
     setReaction: setReaction, addComment: addComment,
     ads: ads, createAd: createAd, craftsmen: craftsmen,
-    createCraftsman: createCraftsman, uploadImage: uploadImage, signedUrl: signedUrl, uploadVideo: uploadVideo, deleteAccount: deleteAccount,
+    createCraftsman: createCraftsman, deleteMyUploads: deleteMyUploads, uploadImage: uploadImage, signedUrl: signedUrl, uploadVideo: uploadVideo, deleteAccount: deleteAccount,
     registerDevice: registerDevice,
     friendCount: friendCount, myBlocks: myBlocks, blockUser: blockUser, unblockUser: unblockUser, isAdmin: isAdmin, adminReports: adminReports,
     adminDeleteReport: adminDeleteReport, adminDeletePost: adminDeletePost, resetPass: resetPass,
