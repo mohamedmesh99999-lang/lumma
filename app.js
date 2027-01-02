@@ -1619,7 +1619,6 @@ function profileScreen() {
   const nm = me().name || 'عضو لمّة';
   return `<div class="scroll">
     <div class="cover" data-act="pickCover">${me().cover ? `<img src="${esc(me().cover)}" alt="">` : `<img src="cover.svg" alt="">`}
-      <button class="gear" data-act="go" data-screen="settings">${ic('settings')}</button>
       <span class="editdot">${ic('photo_camera')}</span></div>
     <div class="pwrap">
       <div class="pav" data-act="pickAvatar">${me().avatar ? `<img src="${esc(me().avatar)}" alt="">` : esc(nm[0])}
