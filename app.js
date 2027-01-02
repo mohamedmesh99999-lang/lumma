@@ -125,7 +125,7 @@ function legalSheet(kind) {
     '<button class="btn line" data-act="openLegal" data-kind="' + kind + '" style="margin-top:12px">افتح الصفحة كاملة</button>');
 }
 
-const APP_VERSION = '1.3.3';
+const APP_VERSION = '1.3.4';
 const APP_CODE = 40;
 const UPDATE_FEED = 'https://raw.githubusercontent.com/mohamedmesh99999-lang/lumma-releases/main/version.json';
 
@@ -377,8 +377,9 @@ function nav(active) {
       <span class="ic">${ic(i)}${n ? `<i class="qdot">${n}</i>` : ''}</span><span class="lbl">${l}</span></button>`;
   return `<div class="nav">
     ${it(['home', 'home', 'الرئيسية', 0])}
+    ${it(['friends', 'group_add', 'الطلبات', friendsData.incoming.length])}
     ${it(['market', 'explore', 'استكشف', 0])}
-    ${it(['messages', 'chat_bubble', 'الرسايل', notifData.unread.length])}
+    ${it(['messages', 'chat_bubble', 'الرسائل', notifData.unread.length])}
     ${it(['reels', 'movie', 'ريلز', 0])}
     ${it(['profile', 'person', 'حسابي', 0])}
   </div>`;
@@ -527,7 +528,10 @@ function settingsScreen() {
 }
 
 function avBox(url, name, cls, style) {
-  const inner = url ? `<img src="${esc(url)}" alt="">` : esc(String(name || 'م').charAt(0) || 'م');
+  const ini = esc(String(name || 'م').charAt(0) || 'م');
+  const inner = url
+    ? `<span class="avi">${ini}</span><img src="${esc(url)}" alt="" onerror="this.remove()">`
+    : ini;
   return `<div class="${cls || 'av'}"${style ? ` style="${style}"` : ''}>${inner}</div>`;
 }
 function enrichAvatars(list) {
@@ -790,7 +794,7 @@ function postCard(p) {
     </div>
     ${shownText ? `<div class="ptext">${esc(shownText)}</div>` : ''}
     ${p.audio ? audioBar(p) : ''}
-    ${p.video ? `<div class="pvideo"><video class="pv" src="${esc(p.video)}" muted loop playsinline preload="metadata"></video>
+    ${p.video ? `<div class="pvideo"><video class="pv" src="${esc(p.video)}#t=0.1" muted loop playsinline preload="auto"></video>
       <div class="vspin"><span class="spin"></span></div>
       <button class="vsnd" data-act="sound" aria-label="الصوت">${ic('volume_off')}</button></div>` : ''}
     ${(p.imgs && p.imgs.length) ? `<div class="pimgs n${p.imgs.length}">${p.imgs.map((u, i) =>
@@ -801,7 +805,7 @@ function postCard(p) {
     <div class="pfoot">
       <div class="rxbar">
         <button class="rxlike${p.mine ? ' on' : ''}" data-act="react" data-hold="1" data-id="${esc(p.id)}" data-label="عجبني">
-          ${REACTIONS[0][1]}<span>${p.mine ? esc(p.mine) : 'عجبني'}</span></button>
+          ${p.mine ? REACTIONS[0][1] : ic('thumb_up')}<span>${p.mine ? esc(p.mine) : 'عجبني'}</span></button>
         <div class="rxpop">${rxpop}</div>
       </div>
       <button class="pa" data-act="comment" data-id="${esc(p.id)}">${ic('chat_bubble')} تعليق</button>
@@ -895,11 +899,15 @@ function bindVideos() {
       const box = v.parentNode;
       const spin = box ? box.querySelector('.vspin') : null;
       const ready = () => { if (spin) spin.classList.add('off'); };
+      /* السبينر مايفضلش معلّق لو الشبكة بطيئة */
+      setTimeout(() => { if (spin) spin.classList.add('off'); }, 2500);
       v.addEventListener('loadedmetadata', () => { if (box) box.classList.add('ready'); });
       v.addEventListener('loadeddata', ready);
       v.addEventListener('playing', ready);
       v.addEventListener('canplay', ready);
       v.addEventListener('waiting', () => { if (spin) spin.classList.remove('off'); });
+      v.addEventListener('suspend', ready);
+      v.addEventListener('canplaythrough', ready);
       v.addEventListener('error', () => {
         if (spin) { spin.innerHTML = '<span class="verr">الفيديو مش راضي يفتح</span>'; }
       });
@@ -944,7 +952,7 @@ function liveScreen() {
   const row = r.row || {};
   const hostId = row.host || '';
   const hostName = row.host_name || 'صاحب البث';
-  const isHost = r.role === 'host';
+  const isHost = r.role === 'host' || (!!hostId && hostId === SB.userId());
   const following = (friendsData.list || []).some(f => f.id === hostId);
   return `<div class="livescreen">
     <div class="lstagewrap">
@@ -1769,7 +1777,6 @@ function profileScreen() {
       <div class="stats">
         <div class="stat"><b>${mine.length}</b><span>بوست</span></div>
         <div class="stat"><b>${(friendsData.count != null ? friendsData.count : friendsData.list.length)}</b><span>صاحب</span></div>
-        <div class="stat"><b>${S.followers || 0}</b><span>متابع</span></div>
       </div>
       <div class="pbtns">
         <button class="pbtn solid" data-act="editName">${ic('edit')} تعديل الحساب</button>
@@ -1784,8 +1791,19 @@ function profileScreen() {
             ? friendsData.list.map(friendRow).join('')
             : `<div class="empty-hint" style="padding:22px 0">لسه مفيش أصحاب · <b data-act="go" data-screen="friends" style="color:var(--nile);text-decoration:underline">دور على أصحابك</b></div>`}</div>`
         : `<div id="myposts">
-        ${mine.length ? mine.map(p => `<div class="mypost"><div class="txt">${esc(p.text || 'بوست بصورة')}</div>
-          <div class="row"><span>${ic('schedule')}${esc(p.time)}</span><span>${ic('favorite')}${rxTotal(p)}</span><span>${ic('chat_bubble')}${p.comments.length}</span></div></div>`).join('')
+        ${mine.length ? mine.map(p => {
+          const th = p.video
+            ? `<div class="mthumb"><video src="${esc(p.video)}#t=0.1" muted playsinline preload="metadata"></video><span class="mplay">${ic('play_arrow', 'fill')}</span></div>`
+            : (p.img || (p.imgs && p.imgs[0]))
+              ? `<div class="mthumb"><img src="${esc(p.img || p.imgs[0])}" alt=""></div>`
+              : p.audio ? `<div class="mthumb aud">${ic('music_note')}</div>` : '';
+          return `<div class="mypost" data-act="openPost" data-id="${esc(p.id)}">
+          <div class="mprow">${th}
+            <div class="mpcol"><div class="txt">${esc(p.text || (th ? '' : 'بوست بصورة'))}</div>
+              <div class="row"><span>${ic('schedule')}${esc(p.time)}</span><span>${ic('favorite')}${rxTotal(p)}</span><span>${ic('chat_bubble')}${p.comments.length}</span></div>
+            </div>
+          </div></div>`;
+        }).join('')
         : `<div class="empty-hint">لسه مكتبتش حاجة · انشر أول بوست</div>`}
       </div>`}
     </div>
@@ -2279,6 +2297,7 @@ function navKeyFor(scr) {
   if (scr === 'home' || scr === 'feedfriends' || scr === 'feedgov') return 'home';
   if (scr === 'explore' || scr === 'market' || scr === 'services') return 'market';
   if (scr === 'notifs') return 'notifs';
+  if (scr === 'friends' || scr === 'requests') return 'friends';
   if (scr === 'reels') return 'reels';
   if (scr === 'messages') return 'messages';
   if (scr === 'profile' || scr === 'user' || scr === 'settings') return 'profile';
