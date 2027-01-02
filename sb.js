@@ -334,6 +334,33 @@ const SB = (function () {
   }
 
   /* ---------- friends ---------- */
+  /* ---------- الإدارة ---------- */
+  async function isAdmin() {
+    try {
+      const r = await req('/rest/v1/rpc/is_admin', { method: 'POST', body: {} });
+      return r === true || r === 'true' || r === 1;
+    } catch (e) { return false; }
+  }
+  async function adminReports() {
+    return req('/rest/v1/reports?select=*&order=created_at.desc&limit=50');
+  }
+  async function adminDeleteReport(id) {
+    return req('/rest/v1/reports?id=eq.' + encodeURIComponent(id), { method: 'DELETE' });
+  }
+  async function adminDeletePost(id) {
+    return req('/rest/v1/posts?id=eq.' + encodeURIComponent(id), { method: 'DELETE' });
+  }
+  async function resetPass(phone, dry) {
+    const h = { apikey: KEY, 'Content-Type': 'application/json' };
+    h.Authorization = 'Bearer ' + ((S && S.access_token) || KEY);
+    const r = await fetch(URL + '/functions/v1/reset-pass', {
+      method: 'POST', headers: h,
+      body: JSON.stringify({ phone: phone, dry: !!dry }),
+    });
+    let d = null;
+    try { d = await r.json(); } catch (e) { d = null; }
+    return { ok: r.ok, status: r.status, data: d };
+  }
   async function friendCount() {
     const uid = userId();
     if (!uid) return 0;
@@ -583,7 +610,9 @@ const SB = (function () {
     ads: ads, createAd: createAd, craftsmen: craftsmen,
     createCraftsman: createCraftsman, uploadImage: uploadImage, uploadVideo: uploadVideo, deleteAccount: deleteAccount,
     registerDevice: registerDevice,
-    friendCount: friendCount, friendships: friendships, requestFriend: requestFriend, answerFriend: answerFriend,
+    friendCount: friendCount, isAdmin: isAdmin, adminReports: adminReports,
+    adminDeleteReport: adminDeleteReport, adminDeletePost: adminDeletePost, resetPass: resetPass,
+    friendships: friendships, requestFriend: requestFriend, answerFriend: answerFriend,
     removeFriend: removeFriend, profilesByIds: profilesByIds, searchPeople: searchPeople, suggestPeople,
     messagesWith: messagesWith, inbox: inbox, sendMessage: sendMessage, markMessagesRead: markMessagesRead,
     userPosts: userPosts, unreadMessages: unreadMessages, pushTo: pushTo,
