@@ -125,7 +125,7 @@ function legalSheet(kind) {
     '<button class="btn line" data-act="openLegal" data-kind="' + kind + '" style="margin-top:12px">افتح الصفحة كاملة</button>');
 }
 
-const APP_VERSION = '1.2.30';
+const APP_VERSION = '1.2.35';
 const APP_CODE = 40;
 const UPDATE_FEED = 'https://raw.githubusercontent.com/mohamedmesh99999-lang/lumma-releases/main/version.json';
 
@@ -298,13 +298,19 @@ function rel(iso) {
   const dd = Math.round(h / 24);
   return dd === 1 ? 'امبارح' : 'منذ ' + dd + ' يوم';
 }
+function niceName(n) {
+  const t = String(n == null ? '' : n).trim();
+  if (!t) return 'عضو لمّة';
+  if (/^[+0-9\s()\-]{7,}$/.test(t)) return 'عضو لمّة';   /* رقم موبايل بدل اسم */
+  return t;
+}
 function mapPost(p) {
   const uid = SB.userId();
   const mine = (p.reactions || []).find(r => r.user_id === uid);
   const rx = { 'عجبني': 0, 'ضحّكني': 0, 'يا سلام': 0, 'وحش': 0, 'ربنا يخليك': 0 };
   (p.reactions || []).forEach(r => { rx[r.label] = (rx[r.label] || 0) + 1; });
   return {
-    id: p.id, name: p.name, initial: p.initial || (p.name || 'م')[0], avatar: p.avatar || p.author_avatar || '',
+    id: p.id, name: niceName(p.name), initial: (niceName(p.name) || 'م')[0], avatar: p.avatar || p.author_avatar || '',
     av: ['#E7EFE9', '#1E4D3B'], verified: false, time: rel(p.created_at),
     place: p.place || '', text: p.body || '', img: p.img || null,
     imgs: (p.imgs && p.imgs.length) ? p.imgs : (p.img ? [p.img] : []),
@@ -368,6 +374,7 @@ function reelsScreen() {
       const rx = rxTotal(p) || 0;
       return `<div class="reel">
       <video class="pv" src="${esc(p.video)}" muted loop playsinline preload="metadata"></video>
+      <div class="vspin"><span class="spin"></span></div>
       <div class="rside">
         <button class="rav" data-act="userProfile" data-id="${esc(p.author || '')}" aria-label="${esc(p.name || '')}">
           ${avBox(p.avatar, p.initial || p.name, 'ravimg')}</button>
@@ -508,7 +515,11 @@ function enrichAvatars(list) {
     const by = {}; (profs || []).forEach(x => { by[x.id] = x; });
     (list || []).forEach(p => {
       const pr = by[p.author];
-      if (pr && pr.avatar) p.avatar = pr.avatar;
+      if (pr) {
+        if (pr.avatar) p.avatar = pr.avatar;
+        if (pr.name) { p.name = niceName(pr.name); p.initial = (p.name || 'م')[0]; }
+        if (pr.cover) p.author_cover = pr.cover;
+      }
       (p.comments || []).forEach(c => { const cr = by[c.uid]; if (cr && cr.avatar) c.avatar = cr.avatar; });
     });
   }).catch(() => {});
@@ -661,6 +672,7 @@ function postCard(p) {
     ${shownText ? `<div class="ptext">${esc(shownText)}</div>` : ''}
     ${p.audio ? audioBar(p) : ''}
     ${p.video ? `<div class="pvideo"><video class="pv" src="${esc(p.video)}" muted loop playsinline preload="metadata"></video>
+      <div class="vspin"><span class="spin"></span></div>
       <button class="vsnd" data-act="sound" aria-label="الصوت">${ic('volume_off')}</button></div>` : ''}
     ${(p.imgs && p.imgs.length) ? `<div class="pimgs n${p.imgs.length}">${p.imgs.map((u, i) =>
       `<img src="${esc(u)}" alt="" data-act="lightbox" data-src="${esc(u)}" data-i="${i}">`).join('')}</div>` : ''}
@@ -744,12 +756,36 @@ function bindVideos() {
     vidObserver = new IntersectionObserver((entries) => {
       entries.forEach(en => {
         const v = en.target;
-        if (en.isIntersecting) { v.muted = true; const pr = v.play(); if (pr && pr.catch) pr.catch(() => {}); }
-        else v.pause();
+        const spin = v.parentNode ? v.parentNode.querySelector('.vspin') : null;
+        if (en.isIntersecting) {
+          /* واحد بس بيشتغل: وقّف أي فيديو تاني */
+          vids.forEach(o => { if (o !== v) { try { o.pause(); } catch (e) {} } });
+          v.muted = true;
+          const pr = v.play();
+          if (pr && pr.catch) pr.catch(() => {});
+        } else {
+          try { v.pause(); } catch (e) {}
+          if (spin) spin.classList.remove('off');
+        }
       });
     }, { threshold: 0.6 });
   }
-  vids.forEach(v => { if (!v.dataset.obs) { v.dataset.obs = '1'; vidObserver.observe(v); } });
+  vids.forEach(v => {
+    if (!v.dataset.obs) {
+      v.dataset.obs = '1';
+      const box = v.parentNode;
+      const spin = box ? box.querySelector('.vspin') : null;
+      const ready = () => { if (spin) spin.classList.add('off'); };
+      v.addEventListener('loadeddata', ready);
+      v.addEventListener('playing', ready);
+      v.addEventListener('canplay', ready);
+      v.addEventListener('waiting', () => { if (spin) spin.classList.remove('off'); });
+      v.addEventListener('error', () => {
+        if (spin) { spin.innerHTML = '<span class="verr">الفيديو مش راضي يفتح</span>'; }
+      });
+      vidObserver.observe(v);
+    }
+  });
 }
 
 /* ---------------- بث مباشر (١.٢.٢٥) ----------------
@@ -1927,14 +1963,16 @@ function pgCount(id) { return PGF.follows.filter(f => f.page_id === id).length; 
 function grpIsMember(id) { const u = SB.userId(); return GRP.members.some(m => m.group_id === id && m.user_id === u); }
 function pgIsFollower(id) { const u = SB.userId(); return PGF.follows.some(f => f.page_id === id && f.user_id === u); }
 function numTxt(n) { return n >= 1000 ? (Math.round(n / 100) / 10) + ' ألف' : String(n); }
-function gcover(name) { return `<div class="gcover"><span>${esc((name || 'م').charAt(0))}</span></div>`; }
+function gcover(name, photo) {
+  return `<div class="gcover">${photo ? `<img src="${esc(photo)}" alt="">` : `<span>${esc((name || 'م').charAt(0))}</span>`}</div>`;
+}
 
 function groupsScreen() {
   const uid = SB.userId();
   const mine = GRP.list.filter(g => grpIsMember(g.id));
   const list = grpTab === 'mine' ? mine : GRP.list;
   const card = (g) => `<div class="gcard">
-      <div class="gtop" data-act="openGroup" data-id="${esc(g.id)}">${gcover(g.name)}
+      <div class="gtop" data-act="openGroup" data-id="${esc(g.id)}">${gcover(g.name, g.photo)}
         <div class="ginfo"><div class="gname">${esc(g.name)}</div>
           <div class="gmeta">${numTxt(grpCount(g.id))} عضو${g.about ? ' · ' + esc(g.about) : ''}</div></div></div>
       <div class="gfoot">
@@ -1966,7 +2004,7 @@ function groupScreen() {
   return `<div class="scroll">
     <div class="chead"><button class="cancel" data-act="go" data-screen="groups">رجوع</button>
       <div class="ttl">${esc(g.name)}</div><div style="width:52px"></div></div>
-    <div class="ghero">${gcover(g.name)}
+    <div class="ghero">${gcover(g.name, g.photo)}
       <div class="ghname">${esc(g.name)}</div>
       <div class="ghmeta">${numTxt(grpCount(g.id))} عضو${g.privacy === 'private' ? ' · مجموعة مقفولة' : ' · مجموعة عامة'}</div>
       ${g.about ? `<div class="ghabout">${esc(g.about)}</div>` : ''}
@@ -1978,10 +2016,11 @@ function groupScreen() {
         <textarea id="gptext" placeholder="اكتب حاجة للمجموعة..." rows="2">${esc(gpDraft)}</textarea>
         <button class="gbtn" data-act="gpSend">${ic('send')} انشر</button>
       </div>` : `<div class="empty-hint">انضم للمجموعة عشان تكتب فيها.</div>`}
-    ${posts.length ? posts.map(p => `<div class="post">
-        <div class="ph"><div class="mav">${p.avatar ? `<img src="${esc(p.avatar)}" alt="">` : esc((p.name || 'م').charAt(0))}</div>
-          <div><div class="nm">${esc(p.name)}</div><div class="ptm">${rel(p.created_at)}</div></div></div>
-        <div class="pbody">${esc(p.body)}</div></div>`).join('')
+    ${posts.length ? posts.map(x => `<div class="post">
+        <div class="pwho">${gcover(g.name, g.photo)}
+          <div><div class="nm">${esc(g.name)}</div>
+            <div class="mt">${ic('public')} ${rel(x.created_at)}${x.name ? ' · ' + esc(x.name) : ''}</div></div></div>
+        <div class="pbody">${esc(x.body)}</div></div>`).join('')
       : `<div class="empty-hint">لسه مفيش بوستات في المجموعة.</div>`}
   </div>`;
 }
@@ -1990,7 +2029,7 @@ function pagesScreen() {
   const mine = PGF.list.filter(p => pgIsFollower(p.id));
   const list = pgTab === 'mine' ? mine : PGF.list;
   const card = (p) => `<div class="gcard">
-      <div class="gtop" data-act="openPage" data-id="${esc(p.id)}">${gcover(p.name)}
+      <div class="gtop" data-act="openPage" data-id="${esc(p.id)}">${gcover(p.name, p.photo)}
         <div class="ginfo"><div class="gname">${esc(p.name)}</div>
           <div class="gmeta">${numTxt(pgCount(p.id))} متابع${p.category ? ' · ' + esc(p.category) : ''}${p.about ? ' · ' + esc(p.about) : ''}</div></div></div>
       <div class="gfoot">
@@ -2022,21 +2061,24 @@ function pageScreen() {
   return `<div class="scroll">
     <div class="chead"><button class="cancel" data-act="go" data-screen="pages">رجوع</button>
       <div class="ttl">${esc(p.name)}</div><div style="width:52px"></div></div>
-    <div class="ghero">${gcover(p.name)}
+    <div class="ghero">${gcover(p.name, p.photo)}
       <div class="ghname">${esc(p.name)}</div>
       <div class="ghmeta">${numTxt(pgCount(p.id))} متابع${p.category ? ' · ' + esc(p.category) : ''}</div>
       ${p.about ? `<div class="ghabout">${esc(p.about)}</div>` : ''}
       <div class="ghbtn">${follower
         ? `<button class="gbtn line" data-act="unfollowPage" data-id="${esc(p.id)}">إلغاء المتابعة</button>`
-        : `<button class="gbtn" data-act="followPage" data-id="${esc(p.id)}">${ic('add')} تابع الصفحة</button>`}</div>
+        : `<button class="gbtn" data-act="followPage" data-id="${esc(p.id)}">${ic('add')} تابع الصفحة</button>`}
+        ${(p.owner && p.owner !== SB.userId())
+          ? `<button class="gbtn line" data-act="openChat" data-id="${esc(p.owner)}" data-name="${esc(p.name)}">${ic('chat_bubble')} رسالة</button>` : ''}</div>
     </div>
     <div class="gcompose">
       <textarea id="pptext" placeholder="اكتب حاجة على الصفحة..." rows="2">${esc(ppDraft)}</textarea>
       <button class="gbtn" data-act="ppSend">${ic('send')} انشر</button>
     </div>
     ${posts.length ? posts.map(x => `<div class="post">
-        <div class="ph"><div class="mav">${x.avatar ? `<img src="${esc(x.avatar)}" alt="">` : esc((x.name || 'م').charAt(0))}</div>
-          <div><div class="nm">${esc(x.name)}</div><div class="ptm">${rel(x.created_at)}</div></div></div>
+        <div class="pwho">${gcover(p.name, p.photo)}
+          <div><div class="nm">${esc(p.name)}</div>
+            <div class="mt">${ic('public')} ${rel(x.created_at)}${x.name ? ' · ' + esc(x.name) : ''}</div></div></div>
         <div class="pbody">${esc(x.body)}</div></div>`).join('')
       : `<div class="empty-hint">لسه مفيش بوستات على الصفحة.</div>`}
   </div>`;
