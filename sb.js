@@ -352,6 +352,52 @@ const SB = (function () {
     if (opts && opts.private) return 'sb://' + path;
     return URL + '/storage/v1/object/public/lumma/' + path;
   }
+  /* توقيع رابط لأي bucket (posts_private للحالات) */
+  async function signObject(bucket, path, expires) {
+    const r = await fetch(URL + '/storage/v1/object/sign/' + bucket + '/' + path, {
+      method: 'POST',
+      headers: {
+        apikey: KEY,
+        Authorization: 'Bearer ' + (S && S.access_token ? S.access_token : KEY),
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ expiresIn: expires || 3600 }),
+    });
+    if (!r.ok) throw new Error('sign ' + r.status + ' ' + (await r.text()));
+    const d = await r.json();
+    const su = String((d && d.signedURL) || '');
+    if (!su) throw new Error('no signed url');
+    return URL + '/storage/v1' + (su.charAt(0) === '/' ? su : '/' + su);
+  }
+
+  /* رفع ملف على الـbucket الخاص: <uid>/f/<folder>/<file> — بيرجّع pv:<path> */
+  async function uploadPrivate(dataUrl, folder, isVideo) {
+    const uid = userId();
+    if (!uid) throw new Error('not signed in');
+    const m = /^data:([a-z0-9.+\/-]+);base64,(.*)$/i.exec(String(dataUrl || ''));
+    if (!m) throw new Error('bad data url');
+    const mime = m[1];
+    const bin = atob(m[2]);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    const ext = /mp4/i.test(mime) ? 'mp4' : /quicktime/i.test(mime) ? 'mov'
+      : /webm/i.test(mime) ? 'webm' : /png/i.test(mime) ? 'png'
+      : /webp/i.test(mime) ? 'webp' : 'jpg';
+    const path = uid + '/f/' + (folder || 'stories') + '/' + Date.now() + '-' +
+      Math.random().toString(36).slice(2, 7) + '.' + ext;
+    const r = await fetch(URL + '/storage/v1/object/posts_private/' + path, {
+      method: 'POST',
+      headers: {
+        apikey: KEY,
+        Authorization: 'Bearer ' + (S && S.access_token ? S.access_token : KEY),
+        'Content-Type': mime,
+      },
+      body: bytes,
+    });
+    if (!r.ok) throw new Error('upload ' + r.status + ' ' + (await r.text()));
+    return 'pv:' + path;
+  }
+
   async function signedUrl(path, expires) {
     const r = await fetch(URL + '/storage/v1/object/sign/lumma/' + path, {
       method: 'POST',
@@ -669,7 +715,8 @@ const SB = (function () {
     searchAds: searchAds, deleteAd: deleteAd, deleteMyUploads: deleteMyUploads,
     setReaction: setReaction, addComment: addComment,
     ads: ads, createAd: createAd, craftsmen: craftsmen,
-    createCraftsman: createCraftsman, deleteMyUploads: deleteMyUploads, uploadImage: uploadImage, signedUrl: signedUrl, uploadVideo: uploadVideo, deleteAccount: deleteAccount,
+    createCraftsman: createCraftsman, deleteMyUploads: deleteMyUploads,
+    signObject: signObject, uploadPrivate: uploadPrivate, uploadImage: uploadImage, signedUrl: signedUrl, uploadVideo: uploadVideo, deleteAccount: deleteAccount,
     registerDevice: registerDevice,
     friendCount: friendCount, myBlocks: myBlocks, blockUser: blockUser, unblockUser: unblockUser, isAdmin: isAdmin, adminReports: adminReports,
     adminDeleteReport: adminDeleteReport, adminDeletePost: adminDeletePost, resetPass: resetPass,
