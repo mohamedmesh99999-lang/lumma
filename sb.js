@@ -153,12 +153,12 @@ const SB = (function () {
     setSession(S);
     return u;
   }
-  /* خروج: نلغي الـrefresh token على السيرفر كمان، مش بنمسحه من المتصفح بس */
+  /* خروج: نلغي refresh token الجهاز ده على السيرفر (local) — مش بنمسحه من المتصفح بس */
   function signOut() {
     const t = S && S.access_token;
     setSession(null);
     if (!t) return Promise.resolve();
-    return fetch(URL + '/auth/v1/logout?scope=global', {
+    return fetch(URL + '/auth/v1/logout?scope=local', {
       method: 'POST',
       headers: { apikey: KEY, Authorization: 'Bearer ' + t, 'Content-Type': 'application/json' },
       body: '{}',
