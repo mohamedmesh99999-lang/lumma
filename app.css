@@ -252,8 +252,8 @@ img{display:block;max-width:100%}
 .hint .msym{font-size:13px;color:var(--nile)}
 
 /* ---------- profile ---------- */
-.cover{height:104px;position:relative}
-.cover img{width:100%;height:100%;object-fit:cover}
+.cover{height:150px;position:relative;overflow:hidden}
+.cover img{width:100%;height:100%;object-fit:cover;object-position:center 42%}
 .cover::after{content:'';position:absolute;inset:0;background:linear-gradient(180deg,rgba(20,53,40,.2),rgba(20,53,40,0) 62%)}
 .pwrap{padding:0 16px}
 .pav{width:74px;height:74px;border-radius:50%;background:var(--wheat-soft);color:var(--wheat-ink);font-size:26px;font-weight:800;
@@ -541,8 +541,8 @@ img{display:block;max-width:100%}
 .hint .msym{font-size:13px;color:var(--nile)}
 
 /* ---------- profile ---------- */
-.cover{height:104px;position:relative}
-.cover img{width:100%;height:100%;object-fit:cover}
+.cover{height:150px;position:relative;overflow:hidden}
+.cover img{width:100%;height:100%;object-fit:cover;object-position:center 42%}
 .cover::after{content:'';position:absolute;inset:0;background:linear-gradient(180deg,rgba(20,53,40,.2),rgba(20,53,40,0) 62%)}
 .pwrap{padding:0 16px}
 .pav{width:74px;height:74px;border-radius:50%;background:var(--wheat-soft);color:var(--wheat-ink);font-size:26px;font-weight:800;
@@ -930,10 +930,10 @@ img{display:block;max-width:100%}
 .hspacer{width:1px;flex:0 0 auto}
 
 /* ---------- ريلز ---------- */
-.reels{position:fixed;inset:0;overflow-y:auto;scroll-snap-type:y mandatory;background:#0B1510;z-index:1}
-.reel{position:relative;height:100%;scroll-snap-align:start;display:flex;align-items:center;justify-content:center}
-.reel video{width:100%;height:100%;object-fit:cover;background:#0B1510}
-.reel .vsnd{position:absolute;bottom:calc(var(--nav-h) + 20px);left:14px;width:38px;height:38px;border-radius:50%;
+.reels{position:fixed;inset:0 0 var(--nav-h) 0;overflow-y:auto;scroll-snap-type:y mandatory;background:#0B1510;z-index:1}
+.reel{position:relative;height:100%;scroll-snap-align:start;display:flex;align-items:center;justify-content:center;overflow:hidden}
+.reel video{width:100%;height:100%;object-fit:contain;background:#0B1510;max-height:100%;display:block}
+.reel .vsnd{position:absolute;bottom:20px;left:14px;width:38px;height:38px;border-radius:50%;
   background:rgba(11,21,16,.55);color:#fff;display:flex;align-items:center;justify-content:center;z-index:2}
 .reel .vsnd .msym{font-size:20px}
 .rinfo{position:absolute;right:14px;left:14px;bottom:calc(var(--nav-h) + 20px);color:#fff;text-shadow:0 1px 6px rgba(0,0,0,.6)}
@@ -1131,7 +1131,7 @@ img{display:block;max-width:100%}
 .rsearch{position:absolute;top:calc(var(--sat,0px) + 14px);left:14px;z-index:6;width:38px;height:38px;
   border-radius:50%;background:rgba(11,21,16,.55);color:#fff;display:flex;align-items:center;justify-content:center}
 .rsearch .msym{font-size:20px}
-.rside{position:absolute;left:10px;bottom:calc(var(--nav-h) + 26px);z-index:4;
+.rside{position:absolute;left:10px;bottom:26px;z-index:4;
   display:flex;flex-direction:column;align-items:center;gap:15px}
 .rav{width:44px;height:44px;border-radius:50%;overflow:hidden;border:2px solid #fff;background:var(--nile);
   display:flex;align-items:center;justify-content:center;color:#fff;font-weight:800}
@@ -1142,7 +1142,7 @@ img{display:block;max-width:100%}
 .rbtn svg{width:26px;height:26px;display:block}
 .rbtn span{font-size:10.5px;font-weight:800;text-shadow:0 1px 4px rgba(0,0,0,.5)}
 .rbtn.on{color:var(--wheat)}
-.rbot{position:absolute;right:14px;left:74px;bottom:calc(var(--nav-h) + 24px);color:#fff;z-index:3;
+.rbot{position:absolute;right:14px;left:74px;bottom:24px;color:#fff;z-index:3;
   text-shadow:0 1px 8px rgba(0,0,0,.7)}
 .rbot .rn{font-size:14.5px;font-weight:800;margin-bottom:5px}
 .rbot .rt{font-size:12.5px;line-height:1.7;opacity:.94}
@@ -1228,3 +1228,8 @@ html[data-theme="dark"] #app{box-shadow:none}
 .pwho .gcover{width:40px;height:40px;border-radius:12px;font-size:15px}
 .gcover img{width:100%;height:100%;object-fit:cover;border-radius:inherit}
 .ghero .gcover{width:64px;height:64px;border-radius:19px;font-size:23px;margin:0 auto 9px}
+
+
+/* شريط «ثبّت لمّة» مايغطّيش البوستات */
+body:has(#pwa-bar) .scroll{padding-bottom:calc(var(--nav-h) + 104px)}
+body:has(#pwa-bar) .reels{bottom:calc(var(--nav-h) + 62px)}
