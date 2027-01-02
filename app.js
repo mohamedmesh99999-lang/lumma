@@ -125,7 +125,7 @@ function legalSheet(kind) {
     '<button class="btn line" data-act="openLegal" data-kind="' + kind + '" style="margin-top:12px">افتح الصفحة كاملة</button>');
 }
 
-const APP_VERSION = '1.3.1';
+const APP_VERSION = '1.3.2';
 const APP_CODE = 40;
 const UPDATE_FEED = 'https://raw.githubusercontent.com/mohamedmesh99999-lang/lumma-releases/main/version.json';
 
@@ -591,6 +591,63 @@ const PAUSE_SVG = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="tru
 let AUDIO = { id: null, el: null, d: 0, t: 0, playing: false };
 let REEL_SOUND = { on: false };
 let liveHearts = 0, lastHeartSent = 0;
+let ADMIN = { on: false, checked: false, reports: [], loading: false };
+
+async function refreshAdmin(force) {
+  if (!SB.loggedIn()) return;
+  if (ADMIN.checked && !force) return;
+  ADMIN.checked = true;
+  try { ADMIN.on = await SB.isAdmin(); } catch (e) { ADMIN.on = false; }
+  if (ADMIN.on) {
+    try { ADMIN.reports = (await SB.adminReports()) || []; } catch (e) { ADMIN.reports = []; }
+  }
+  if (screen === 'admin' || screen === 'menu') render();
+}
+
+function adminScreen() {
+  if (!ADMIN.on) {
+    return `<div class="scroll"><div class="emptywrap"><h2>الصفحة دي للأدمن بس</h2>
+      <p>لو انت الأدمن، اطلب من صاحب التطبيق يفعّل صلاحية الإدارة لحسابك.</p>
+      <button class="btn line" data-act="go" data-screen="menu">رجوع</button></div></div>`;
+  }
+  const reps = ADMIN.reports || [];
+  return `<div class="scroll">
+    <div class="chead"><button class="cancel" data-act="go" data-screen="menu">رجوع</button>
+      <div class="ttl">الإدارة</div><div style="width:52px"></div></div>
+
+    <div class="sgroup">إعادة تعيين كلمة السر</div>
+    <div class="setcard" style="padding:12px 13px">
+      <div class="hint" style="margin:0 0 8px">${ic('info')} بتعمل كلمة سر مؤقتة للعميل تقولها له، وهو يغيّرها بعدين.</div>
+      <input id="adm-phone" inputmode="tel" placeholder="01xxxxxxxxx" style="width:100%;height:44px;border-radius:12px;background:var(--seg);padding:0 12px;font-size:13px;color:var(--ink);margin-bottom:8px">
+      <div style="display:flex;gap:8px">
+        <button class="btn line" style="flex:1" data-act="admCheckPhone">${ic('search')} تحقق</button>
+        <button class="btn solid" style="flex:1" data-act="admResetPass">${ic('password')} كلمة سر مؤقتة</button>
+      </div>
+      <div id="adm-out" style="margin-top:10px"></div>
+    </div>
+
+    <div class="sgroup">البلاغات (${reps.length})</div>
+    ${reps.length ? `<div class="setcard">${reps.map(r => `<div class="setrow" style="align-items:flex-start">
+        <div class="ic">${ic('flag')}</div>
+        <div class="lb"><b>بلاغ على بوست</b>
+          <span style="direction:ltr;text-align:right">${esc(String(r.post_id || '').slice(0, 8))}… · ${esc(String(r.reason || ''))} · ${rel(r.created_at)}</span></div>
+        <div style="display:flex;gap:6px">
+          <button class="gbtn line" data-act="admDelReport" data-id="${esc(r.id)}">مسح البلاغ</button>
+          <button class="gbtn" data-act="admDelPost" data-id="${esc(r.post_id || '')}">حذف البوست</button>
+        </div></div>`).join('')}</div>`
+      : `<div class="empty-hint">مفيش بلاغات دلوقتي.</div>`}
+
+    <div class="sgroup">حذف بوست بالـID</div>
+    <div class="setcard" style="padding:12px 13px">
+      <input id="adm-post" placeholder="ID البوست" style="width:100%;height:44px;border-radius:12px;background:var(--seg);padding:0 12px;font-size:12px;color:var(--ink);margin-bottom:8px;direction:ltr;text-align:left">
+      <button class="dangerbtn" data-act="admDelPostId">${ic('delete')} احذف البوست</button>
+    </div>
+    <div style="height:24px"></div>
+  </div>`;
+}
+
+function admOut(html) { const el = $('#adm-out'); if (el) el.innerHTML = html; }
+
 
 function musicTitleOf(p) {
   const m = /موسيقى:\s*([^\n]+)/.exec(String((p && p.text) || ''));
@@ -1209,6 +1266,7 @@ function menuScreen() {
     ['saved', 'المحفوظات', 'bookmark', 0],
     ['groups', 'المجموعات', 'groups', 0],
     ['pages', 'الصفحات', 'flag', 0],
+    ...(ADMIN.on ? [['admin', 'الإدارة', 'settings', 0]] : []),
   ];
   return `<div class="scroll">
     <div class="mprof" data-act="go" data-screen="profile">
@@ -2218,6 +2276,7 @@ function render() {
   else if (screen === 'group') { body = groupScreen(); active = ''; }
   else if (screen === 'pages') { body = pagesScreen(); active = ''; }
   else if (screen === 'page') { body = pageScreen(); active = ''; }
+  else if (screen === 'admin') { body = adminScreen(); active = ''; }
   else { body = profileScreen(); active = 'profile'; }
   const nk = navKeyFor(screen);
   if (nk) { lastTab = nk; active = nk; } else { active = lastTab || 'home'; }
@@ -2244,6 +2303,7 @@ function render() {
     refreshStories();
   }
   if (screen === 'messages') { refreshInbox(); }
+  if ((screen === 'menu' || screen === 'admin') && SB.loggedIn() && !ADMIN.checked) { refreshAdmin(); }
   if ((screen === 'groups' || screen === 'group') && SB.loggedIn() && Date.now() - GRP.fetchedAt > 20000) {
     refreshGroups(true).then(() => { if (screen === 'groups' || screen === 'group') render(); });
   }
@@ -2888,6 +2948,52 @@ const ACT = {
     liveMsgsSeen = 0;
     go('live');
     await joinAgora();
+  },
+  admCheckPhone: async () => {
+    const ph = (($('#adm-phone') || {}).value || '').replace(/[\s-]/g, '');
+    if (!/^01\d{9}$/.test(ph)) { admOut('<div class="hint">اكتب رقم موبايل صح (١١ رقم يبدأ بـ ٠١)</div>'); return; }
+    admOut('<div class="hint">بندور على الرقم…</div>');
+    const r = await SB.resetPass(ph, true);
+    if (r.ok && r.data && r.data.ok) admOut(`<div class="hint" style="color:var(--nile)">${ic('check')} الحساب: <b>${esc(r.data.name || '—')}</b></div>`);
+    else if (r.status === 404) admOut('<div class="hint">مفيش حساب بالرقم ده</div>');
+    else if (r.status === 409) admOut('<div class="hint">الحساب ده داخل بجوجل — مينفعش يتعمل له كلمة سر</div>');
+    else if (r.status === 403) admOut('<div class="hint">مش مسموح — انت مش أدمن</div>');
+    else admOut('<div class="hint">مش قادر أتحقق من الرقم دلوقتي</div>');
+  },
+  admResetPass: async () => {
+    const ph = (($('#adm-phone') || {}).value || '').replace(/[\s-]/g, '');
+    if (!/^01\d{9}$/.test(ph)) { admOut('<div class="hint">اكتب رقم موبايل صح الأول</div>'); return; }
+    admOut('<div class="hint">بنعمل كلمة سر مؤقتة…</div>');
+    const r = await SB.resetPass(ph, false);
+    if (r.ok && r.data && r.data.ok && r.data.password) {
+      admOut(`<div class="tmpwrap"><div class="hint" style="margin:0 0 6px">كلمة السر المؤقتة لـ ${esc(r.data.name || '')}:</div>
+        <div class="tmppass" id="adm-pass">${esc(r.data.password)}</div>
+        <button class="btn line" data-act="admCopyPass">${ic('description')} انسخ</button></div>`);
+    } else if (r.status === 404) admOut('<div class="hint">مفيش حساب بالرقم ده</div>');
+    else if (r.status === 409) admOut('<div class="hint">حساب جوجل — مينفعش</div>');
+    else if (r.status === 403) admOut('<div class="hint">مش مسموح — انت مش أدمن</div>');
+    else admOut('<div class="hint">فشلت العملية، جرب تاني</div>');
+  },
+  admCopyPass: async () => {
+    const el = $('#adm-pass');
+    if (!el) return;
+    try { await navigator.clipboard.writeText(el.textContent || ''); toast('اتنسخت'); }
+    catch (e) { toast('انسخها بإيدك'); }
+  },
+  admDelReport: async (d) => {
+    try { await SB.adminDeleteReport(d.id); toast('البلاغ اتمسح'); await refreshAdmin(true); }
+    catch (e) { toast('مش قادر أمسح البلاغ'); }
+  },
+  admDelPost: async (d) => {
+    if (!d.id) return;
+    try { await SB.adminDeletePost(d.id); toast('البوست اتحذف'); await refreshAdmin(true); }
+    catch (e) { toast('مش قادر أحذف البوست'); }
+  },
+  admDelPostId: async () => {
+    const id = (($('#adm-post') || {}).value || '').trim();
+    if (!id) { toast('اكتب ID البوست'); return; }
+    try { await SB.adminDeletePost(id); toast('البوست اتحذف'); }
+    catch (e) { toast('مش قادر أحذف البوست'); }
   },
   liveHeart: async () => {
     const box = $('#liveHeartBox');
