@@ -62,3 +62,8 @@ html { scrollbar-width: thin; }
   --line-2:#F3F1E9; --ink-2:#22352C; --muted-2:#9AA398; --seg:#F1ECE0;
   --wheat-ink:#8A6A1E; --clay-ink:#9B3D22;
 }
+
+/* شريط «ثبّت لمّة» بيظهر فوق شاشة الدخول أول ٣ ثواني — نسيب مساحة تحته
+   عشان مايتداخلش مع زرار جوجل والشروط. */
+body:has(#pwa-bar) .lg2{padding-bottom:104px}
+body:has(#upbar) .lg2{padding-bottom:96px}
