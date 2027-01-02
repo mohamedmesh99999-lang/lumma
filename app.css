@@ -1237,3 +1237,9 @@ body:has(#pwa-bar) .reels{bottom:calc(var(--nav-h) + 62px)}
 
 /* ============ أيقونات اتجاهية معكوسة صح في RTL ============ */
 .rtl-flip{transform:scaleX(-1)}
+
+
+/* ============ الهيدر زي التطبيق: اللوجو يمين والأيقونات شمال ============ */
+.header{justify-content:space-between}
+.header .brand{position:static;transform:none;pointer-events:auto;margin-inline-end:auto}
+.header .hicons{margin-inline-start:auto}
