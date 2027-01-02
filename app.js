@@ -274,8 +274,10 @@ const $ = (sel, root) => (root || document).querySelector(sel);
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const cssColor = (c, d) => /^#[0-9a-fA-F]{3,8}$/.test(String(c || '')) ? c : d;
 const cssClass = (c, d) => /^[a-zA-Z0-9_-]+$/.test(String(c || '')) ? c : d;
+/* أيقونات اتجاهية بتتعكس في الواجهة العربي (RTL) عشان ماتقراش بالمقلوب */
+const RTL_FLIP = { send: 1, logout: 1, share: 1, input: 1, directions_car: 1 };
 const ic = (n, cls) => (window.LUMMA_ICONS && window.LUMMA_ICONS[n])
-  ? `<span class="msym ${cls || ''}" aria-hidden="true"><svg viewBox="0 -960 960 960" width="1em" height="1em" fill="currentColor" style="display:block">${window.LUMMA_ICONS[n]}</svg></span>`
+  ? `<span class="msym ${cls || ''}${RTL_FLIP[n] ? ' rtl-flip' : ''}" aria-hidden="true"><svg viewBox="0 -960 960 960" width="1em" height="1em" fill="currentColor" style="display:block">${window.LUMMA_ICONS[n]}</svg></span>`
   : `<span class="msym ${cls || ''}">${n}</span>`;
 const me = () => S.account;
 
