@@ -125,7 +125,7 @@ function legalSheet(kind) {
     '<button class="btn line" data-act="openLegal" data-kind="' + kind + '" style="margin-top:12px">افتح الصفحة كاملة</button>');
 }
 
-const APP_VERSION = '1.3.4';
+const APP_VERSION = '1.3.5';
 const APP_CODE = 40;
 const UPDATE_FEED = 'https://raw.githubusercontent.com/mohamedmesh99999-lang/lumma-releases/main/version.json';
 
@@ -377,7 +377,7 @@ function nav(active) {
       <span class="ic">${ic(i)}${n ? `<i class="qdot">${n}</i>` : ''}</span><span class="lbl">${l}</span></button>`;
   return `<div class="nav">
     ${it(['home', 'home', 'الرئيسية', 0])}
-    ${it(['friends', 'group_add', 'الطلبات', friendsData.incoming.length])}
+    ${it(['requests', 'group_add', 'الطلبات', friendsData.incoming.length])}
     ${it(['market', 'explore', 'استكشف', 0])}
     ${it(['messages', 'chat_bubble', 'الرسائل', notifData.unread.length])}
     ${it(['reels', 'movie', 'ريلز', 0])}
@@ -397,7 +397,7 @@ function reelsScreen() {
     </div></div>`;
   }
   return `<div class="reels" id="reels">
-    <button class="rsearch" data-act="go" data-screen="market" aria-label="البحث">${ic('search')}</button>
+    <button class="rsearch" data-act="go" data-screen="market" aria-label="البحث">${ic('search')}<span>ريلز</span></button>
     ${vids.map(p => {
       const rx = rxTotal(p) || 0;
       return `<div class="reel">
@@ -407,14 +407,15 @@ function reelsScreen() {
         <button class="rav" data-act="userProfile" data-id="${esc(p.author || '')}" aria-label="${esc(p.name || '')}">
           ${avBox(p.avatar, p.initial || p.name, 'ravimg')}</button>
         <button class="rbtn ${p.mine ? 'on' : ''}" data-act="react" data-id="${esc(p.id)}" data-label="عجبني" aria-label="عجبني">
-          ${REACTIONS[0][1]}<span>${rx ? fmt(rx) : ''}</span></button>
+          ${ic('favorite')}<span>${rx ? fmt(rx) : '0'}</span></button>
         <button class="rbtn" data-act="comment" data-id="${esc(p.id)}" aria-label="تعليق">
-          ${ic('chat_bubble')}<span>${p.comments && p.comments.length ? p.comments.length : ''}</span></button>
+          ${ic('chat_bubble')}<span>${p.comments && p.comments.length ? p.comments.length : '0'}</span></button>
         <button class="rbtn ${isSaved('post:' + p.id) ? 'on' : ''}" data-act="saveFromMenu" data-kind="post" data-id="${esc(p.id)}" aria-label="حفظ">
           ${ic('bookmark')}</button>
         <button class="rbtn" data-act="shareSheet" data-id="${esc(p.id)}" aria-label="مشاركة">${ic('share')}</button>
         <button class="rbtn" data-act="sound" aria-label="الصوت">${ic('volume_off')}</button>
       </div>
+      <div class="rheart">${ic('favorite')}</div>
       <div class="rbot">
         <div class="rn">${esc(p.name)}</div>
         <div class="rt">${esc(p.text || '')}</div>
@@ -784,13 +785,12 @@ function postCard(p) {
   }).join('');
   return `<div class="post" data-post="${esc(p.id)}">
     <div class="pwho">
-      ${avBox(p.avatar, p.initial || p.name, 'av', `background:${cssColor((p.av || [])[0],'#E7EFE9')};color:${cssColor((p.av || [])[1],'#1E4D3B')}`)}
-      <div>
-        <div class="nm" data-act="userProfile" data-id="${esc(p.author || '')}">${esc(p.name)} ${p.verified ? ic('verified', 'fill') : ''}
-</div>
+      <button class="more" data-act="postMenu" data-id="${esc(p.id)}">${ic('more_horiz')}</button>
+      <div class="pwhoc">
+        <div class="nm" data-act="userProfile" data-id="${esc(p.author || '')}">${esc(p.name)} ${p.verified ? ic('verified', 'fill') : ''}</div>
         <div class="mt">${ic('public')} ${esc(p.time)} · ${esc(p.place)}</div>
       </div>
-      <button class="more" data-act="postMenu" data-id="${esc(p.id)}">${ic('more_horiz')}</button>
+      ${avBox(p.avatar, p.initial || p.name, 'av', `background:${cssColor((p.av || [])[0],'#E7EFE9')};color:${cssColor((p.av || [])[1],'#1E4D3B')}`)}
     </div>
     ${shownText ? `<div class="ptext">${esc(shownText)}</div>` : ''}
     ${p.audio ? audioBar(p) : ''}
@@ -1393,9 +1393,6 @@ function marketResults() {
       <div class="btns">
         <button class="btn solid" data-act="clearSearch">${ic('search')} جرب كلمة تانية</button>
         <button class="btn line" data-act="showAll">${ic('grid_view')} شوف كل الإعلانات</button>
-      </div>
-      <div class="sugg"><div class="t">ممكن تدور على</div>
-        <div class="chips">${['تلاجة', 'غسالة', 'كنبة', 'عجلة'].map(w => `<button class="chip" data-act="quickSearch" data-q="${w}">${w}</button>`).join('')}</div>
       </div>
     </div>`;
   }
@@ -3578,6 +3575,16 @@ const ACT = {
   },
   call: (d) => { window.location.href = 'tel:' + d.phone; },
 };
+
+/* دبل تاتش على الريل = قلب كبير + إعجاب (زي التطبيق) */
+document.addEventListener('dblclick', (e) => {
+  const reel = e.target.closest && e.target.closest('.reel');
+  if (!reel) return;
+  const heart = reel.querySelector('.rheart');
+  if (heart) { heart.classList.remove('pop'); void heart.offsetWidth; heart.classList.add('pop'); }
+  const like = reel.querySelector('.rbtn[data-act="react"]');
+  if (like && !like.classList.contains('on')) like.click();
+});
 
 document.addEventListener('click', (e) => {
   const el = e.target.closest('[data-act]');
