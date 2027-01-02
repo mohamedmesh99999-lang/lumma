@@ -125,7 +125,7 @@ function legalSheet(kind) {
     '<button class="btn line" data-act="openLegal" data-kind="' + kind + '" style="margin-top:12px">افتح الصفحة كاملة</button>');
 }
 
-const APP_VERSION = '1.3.2';
+const APP_VERSION = '1.3.3';
 const APP_CODE = 40;
 const UPDATE_FEED = 'https://raw.githubusercontent.com/mohamedmesh99999-lang/lumma-releases/main/version.json';
 
@@ -321,6 +321,15 @@ function dropBlocked(list) {
 }
 function hasContent(p) {
   return !!(String(p.body || '').trim() || p.img || p.video || p.audio || p.sticker);
+}
+async function resolvePrivateMedia(list) {
+  const items = (list || []).filter(p => p && String(p.img || '').indexOf('sb://') === 0 && !p.imgSigned);
+  for (const p of items) {
+    try {
+      const u = await SB.signedUrl(String(p.img).slice(5), 3600);
+      p.img = u; p.imgs = [u]; p.imgSigned = true;
+    } catch (e) { p.img = ''; p.imgs = []; }
+  }
 }
 function mapPost(p) {
   const uid = SB.userId();
@@ -592,6 +601,16 @@ const PAUSE_SVG = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="tru
 let AUDIO = { id: null, el: null, d: 0, t: 0, playing: false };
 let REEL_SOUND = { on: false };
 let liveHearts = 0, lastHeartSent = 0;
+let LIVE_MUSIC = { el: null, id: null };
+const LIVE_TRACKS = [
+  { id: 'calm1', name: 'هدوء ١' },
+  { id: 'calm2', name: 'هدوء ٢' },
+  { id: 'calm3', name: 'هدوء ٣' },
+];
+function stopLiveMusic() {
+  if (LIVE_MUSIC.el) { try { LIVE_MUSIC.el.pause(); } catch (e) {} }
+  LIVE_MUSIC.el = null; LIVE_MUSIC.id = null;
+}
 let ADMIN = { on: false, checked: false, reports: [], loading: false, found: [], q: '' };
 let BLOCKS = { ids: [], fetchedAt: 0 };
 
@@ -1037,6 +1056,7 @@ function paintLiveChat() {
 }
 
 async function leaveLive(notify) {
+  stopLiveMusic();
   const r = liveRoom;
   stopLivePoll();
   liveRoom = null;
@@ -2549,6 +2569,7 @@ async function refreshFeed() {
     const rows = await SB.feedPage(20, 0);
     S.posts = dropBlocked(rows.map(mapPost)).filter(hasContent);
     await enrichAvatars(S.posts);
+    await resolvePrivateMedia(S.posts);
     showNet(!netUp());
     save();
     return true;
@@ -2879,6 +2900,7 @@ const ACT = {
       const more = (rows || []).map(mapPost);
       if (!more.length) { toast('مفيش بوستات أقدم'); return; }
       await enrichAvatars(more);
+      await resolvePrivateMedia(more);
       S.posts = S.posts.concat(more);
       save(); render();
     } catch (e) { toast('مش قادر أجيب بوستات أقدم'); }
@@ -2900,7 +2922,8 @@ const ACT = {
     try {
       const all = [composeDraft.img].concat(composeDraft.extra || []).filter(Boolean);
       const urls = [];
-      for (const src of all) { urls.push(await SB.uploadImage(src, 'posts')); }
+      const priv = (composeDraft.vis || 'friends') !== 'all';
+      for (const src of all) { urls.push(await SB.uploadImage(src, 'posts', { private: priv })); }
       const img = urls[0] || null;
       let videoUrl = null;
       if (composeDraft.video) videoUrl = await SB.uploadVideo(composeDraft.video, 'posts');
@@ -3099,7 +3122,25 @@ const ACT = {
       toast('اتبعتت الهدية');
     } catch (e) { toast('مش قادر أبعت الهدية'); }
   },
-  liveMusic: () => toast('الموسيقى في البث لسه مش متاحة على الويب'),
+  liveMusic: () => {
+    openSheet(`<h3>موسيقى البث</h3>
+      <div class="hint">${ic('info')} موسيقى هادية من غير حقوق — من صنعنا (مفيش أي ترخيص مطلوب).</div>
+      ${LIVE_TRACKS.map(x => `<button class="btn line" style="margin-bottom:8px" data-act="playLiveMusic" data-id="${x.id}">${ic('music_note')} ${x.name}${LIVE_MUSIC.id === x.id ? ' · شغالة' : ''}</button>`).join('')}
+      <button class="btn" data-act="stopLiveMusic">${ic('close')} اقفل الموسيقى</button>`);
+  },
+  playLiveMusic: (d) => {
+    const id = d.id || 'calm1';
+    closeSheet();
+    if (!LIVE_MUSIC.el) {
+      LIVE_MUSIC.el = new Audio();
+      LIVE_MUSIC.el.loop = true;
+      LIVE_MUSIC.el.volume = 0.35;
+    }
+    LIVE_MUSIC.id = id;
+    LIVE_MUSIC.el.src = 'music-' + id + '.mp3';
+    LIVE_MUSIC.el.play().then(() => toast('الموسيقى شغالة')).catch(() => toast('المتصفح منع التشغيل — دوس تاني'));
+  },
+  stopLiveMusic: () => { stopLiveMusic(); closeSheet(); toast('الموسيقى اتقفلت'); },
   followHost: async (d) => {
     if (!d.id) return;
     try {
