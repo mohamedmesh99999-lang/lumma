@@ -334,6 +334,27 @@ const SB = (function () {
   }
 
   /* ---------- friends ---------- */
+  /* ---------- الحجب ---------- */
+  async function myBlocks() {
+    const uid = userId();
+    if (!uid) return [];
+    try { return (await req('/rest/v1/blocks?select=blocked&blocker=eq.' + uid)) || []; }
+    catch (e) { return []; }
+  }
+  async function blockUser(id) {
+    const uid = userId();
+    if (!uid || !id) throw new Error('auth');
+    return req('/rest/v1/blocks', {
+      method: 'POST', headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
+      body: [{ blocker: uid, blocked: id }],
+    });
+  }
+  async function unblockUser(id) {
+    const uid = userId();
+    if (!uid || !id) return;
+    return req('/rest/v1/blocks?blocker=eq.' + uid + '&blocked=eq.' + encodeURIComponent(id), { method: 'DELETE' });
+  }
+
   /* ---------- الإدارة ---------- */
   async function isAdmin() {
     try {
@@ -610,7 +631,7 @@ const SB = (function () {
     ads: ads, createAd: createAd, craftsmen: craftsmen,
     createCraftsman: createCraftsman, uploadImage: uploadImage, uploadVideo: uploadVideo, deleteAccount: deleteAccount,
     registerDevice: registerDevice,
-    friendCount: friendCount, isAdmin: isAdmin, adminReports: adminReports,
+    friendCount: friendCount, myBlocks: myBlocks, blockUser: blockUser, unblockUser: unblockUser, isAdmin: isAdmin, adminReports: adminReports,
     adminDeleteReport: adminDeleteReport, adminDeletePost: adminDeletePost, resetPass: resetPass,
     friendships: friendships, requestFriend: requestFriend, answerFriend: answerFriend,
     removeFriend: removeFriend, profilesByIds: profilesByIds, searchPeople: searchPeople, suggestPeople,
