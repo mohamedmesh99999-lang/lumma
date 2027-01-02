@@ -486,6 +486,73 @@ const SB = (function () {
     });
   }
 
+
+  /* ---------- groups & pages ---------- */
+  async function groupsList() {
+    return req('/rest/v1/groups?select=*&order=created_at.desc&limit=100');
+  }
+  async function groupMembersAll() {
+    return req('/rest/v1/group_members?select=group_id,user_id,role&limit=1000');
+  }
+  async function createGroup(row) {
+    const r = await req('/rest/v1/groups', {
+      method: 'POST', headers: { Prefer: 'return=representation' }, body: [row],
+    });
+    return r && r[0];
+  }
+  async function joinGroup(groupId, userId, role) {
+    return req('/rest/v1/group_members', {
+      method: 'POST', headers: { Prefer: 'return=minimal' },
+      body: [{ group_id: groupId, user_id: userId, role: role || 'member' }],
+    });
+  }
+  async function leaveGroup(groupId, userId) {
+    return req('/rest/v1/group_members?group_id=eq.' + encodeURIComponent(groupId) +
+      '&user_id=eq.' + encodeURIComponent(userId), { method: 'DELETE' });
+  }
+  async function groupPostsList(groupId) {
+    return req('/rest/v1/group_posts?select=*&group_id=eq.' + encodeURIComponent(groupId) +
+      '&order=created_at.desc&limit=50');
+  }
+  async function addGroupPost(row) {
+    const r = await req('/rest/v1/group_posts', {
+      method: 'POST', headers: { Prefer: 'return=representation' }, body: [row],
+    });
+    return r && r[0];
+  }
+  async function pagesList() {
+    return req('/rest/v1/pages?select=*&order=created_at.desc&limit=100');
+  }
+  async function pageFollowsAll() {
+    return req('/rest/v1/page_followers?select=page_id,user_id&limit=1000');
+  }
+  async function createPage(row) {
+    const r = await req('/rest/v1/pages', {
+      method: 'POST', headers: { Prefer: 'return=representation' }, body: [row],
+    });
+    return r && r[0];
+  }
+  async function followPage(pageId, userId) {
+    return req('/rest/v1/page_followers', {
+      method: 'POST', headers: { Prefer: 'return=minimal' },
+      body: [{ page_id: pageId, user_id: userId }],
+    });
+  }
+  async function unfollowPage(pageId, userId) {
+    return req('/rest/v1/page_followers?page_id=eq.' + encodeURIComponent(pageId) +
+      '&user_id=eq.' + encodeURIComponent(userId), { method: 'DELETE' });
+  }
+  async function pagePostsList(pageId) {
+    return req('/rest/v1/page_posts?select=*&page_id=eq.' + encodeURIComponent(pageId) +
+      '&order=created_at.desc&limit=50');
+  }
+  async function addPagePost(row) {
+    const r = await req('/rest/v1/page_posts', {
+      method: 'POST', headers: { Prefer: 'return=representation' }, body: [row],
+    });
+    return r && r[0];
+  }
+
   return {
     URL: URL, KEY: KEY,
     session: session, userId: userId, email: email, loggedIn: loggedIn,
@@ -509,5 +576,9 @@ const SB = (function () {
     nameFromSession: nameFromSession,
     lives: lives, liveRow: liveRow, startLive: startLive, endLive: endLive,
     liveMsgs: liveMsgs, addLiveMsg: addLiveMsg, agoraToken: agoraToken,
+    groupsList: groupsList, groupMembersAll: groupMembersAll, createGroup: createGroup,
+    joinGroup: joinGroup, leaveGroup: leaveGroup, groupPostsList: groupPostsList, addGroupPost: addGroupPost,
+    pagesList: pagesList, pageFollowsAll: pageFollowsAll, createPage: createPage,
+    followPage: followPage, unfollowPage: unfollowPage, pagePostsList: pagePostsList, addPagePost: addPagePost,
   };
 })();

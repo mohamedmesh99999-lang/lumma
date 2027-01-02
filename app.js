@@ -125,7 +125,7 @@ function legalSheet(kind) {
     '<button class="btn line" data-act="openLegal" data-kind="' + kind + '" style="margin-top:12px">افتح الصفحة كاملة</button>');
 }
 
-const APP_VERSION = '1.2.28';
+const APP_VERSION = '1.2.30';
 const APP_CODE = 40;
 const UPDATE_FEED = 'https://raw.githubusercontent.com/mohamedmesh99999-lang/lumma-releases/main/version.json';
 
@@ -1134,6 +1134,8 @@ function menuScreen() {
     ['market', 'السوق', 'storefront', 0],
     ['services', 'الصنايعية', 'handyman', 0],
     ['saved', 'المحفوظات', 'bookmark', 0],
+    ['groups', 'المجموعات', 'groups', 0],
+    ['pages', 'الصفحات', 'flag', 0],
   ];
   return `<div class="scroll">
     <div class="mprof" data-act="go" data-screen="profile">
@@ -1892,6 +1894,199 @@ async function refreshNotifs() {
   } catch (e) { console.warn('notifs', e); }
 }
 
+/* ---------------- مجموعات وصفحات ---------------- */
+let GRP = { list: [], members: [], fetchedAt: 0 };
+let PGF = { list: [], follows: [], fetchedAt: 0 };
+let grpTab = 'all', pgTab = 'all';
+let groupOpen = null, pageOpen = null;
+let groupPosts = [], pagePosts = [];
+let gpDraft = '', ppDraft = '';
+
+async function refreshGroups(force) {
+  if (!SB.loggedIn()) return;
+  if (!force && Date.now() - GRP.fetchedAt < 20000) return;
+  GRP.fetchedAt = Date.now();
+  try {
+    const res = await Promise.all([SB.groupsList(), SB.groupMembersAll()]);
+    GRP.list = res[0] || [];
+    GRP.members = res[1] || [];
+  } catch (e) { console.warn('groups', e); }
+}
+async function refreshPages(force) {
+  if (!SB.loggedIn()) return;
+  if (!force && Date.now() - PGF.fetchedAt < 20000) return;
+  PGF.fetchedAt = Date.now();
+  try {
+    const res = await Promise.all([SB.pagesList(), SB.pageFollowsAll()]);
+    PGF.list = res[0] || [];
+    PGF.follows = res[1] || [];
+  } catch (e) { console.warn('pages', e); }
+}
+function grpCount(id) { return GRP.members.filter(m => m.group_id === id).length; }
+function pgCount(id) { return PGF.follows.filter(f => f.page_id === id).length; }
+function grpIsMember(id) { const u = SB.userId(); return GRP.members.some(m => m.group_id === id && m.user_id === u); }
+function pgIsFollower(id) { const u = SB.userId(); return PGF.follows.some(f => f.page_id === id && f.user_id === u); }
+function numTxt(n) { return n >= 1000 ? (Math.round(n / 100) / 10) + ' ألف' : String(n); }
+function gcover(name) { return `<div class="gcover"><span>${esc((name || 'م').charAt(0))}</span></div>`; }
+
+function groupsScreen() {
+  const uid = SB.userId();
+  const mine = GRP.list.filter(g => grpIsMember(g.id));
+  const list = grpTab === 'mine' ? mine : GRP.list;
+  const card = (g) => `<div class="gcard">
+      <div class="gtop" data-act="openGroup" data-id="${esc(g.id)}">${gcover(g.name)}
+        <div class="ginfo"><div class="gname">${esc(g.name)}</div>
+          <div class="gmeta">${numTxt(grpCount(g.id))} عضو${g.about ? ' · ' + esc(g.about) : ''}</div></div></div>
+      <div class="gfoot">
+        ${grpIsMember(g.id)
+          ? `<button class="gbtn line" data-act="leaveGroup" data-id="${esc(g.id)}">${ic('logout')} مغادرة</button>
+             <button class="gbtn" data-act="openGroup" data-id="${esc(g.id)}">${ic('forum')} افتح</button>`
+          : `<button class="gbtn" data-act="joinGroup" data-id="${esc(g.id)}">${ic('group_add')} انضم</button>`}
+      </div></div>`;
+  return `<div class="scroll">
+    <div class="chead"><button class="cancel" data-act="go" data-screen="menu">رجوع</button>
+      <div class="ttl">المجموعات</div>
+      <button class="go" data-act="newGroup">${ic('add')} أنشئ</button></div>
+    <div class="seg">
+      <div class="s ${grpTab === 'all' ? 'on' : ''}" data-act="grpTab" data-tab="all">كل المجموعات</div>
+      <div class="s ${grpTab === 'mine' ? 'on' : ''}" data-act="grpTab" data-tab="mine">مجموعاتي${mine.length ? ' (' + mine.length + ')' : ''}</div>
+    </div>
+    ${list.length ? list.map(card).join('')
+      : `<div class="emptywrap">${EMPTY_ART}<h2>لسه مفيش مجموعات</h2>
+         <p>اعمل مجموعة لحاجة بتحبها — كورة، طبخ، دراسة — وانضم لناس شبهك.</p>
+         <button class="btn solid" data-act="newGroup">${ic('add')} اعمل أول مجموعة</button></div>`}
+  </div>`;
+}
+
+function groupScreen() {
+  const g = groupOpen;
+  if (!g) return `<div class="scroll"><div class="emptywrap"><h2>المجموعة مش موجودة</h2></div></div>`;
+  const member = grpIsMember(g.id);
+  const posts = groupPosts;
+  return `<div class="scroll">
+    <div class="chead"><button class="cancel" data-act="go" data-screen="groups">رجوع</button>
+      <div class="ttl">${esc(g.name)}</div><div style="width:52px"></div></div>
+    <div class="ghero">${gcover(g.name)}
+      <div class="ghname">${esc(g.name)}</div>
+      <div class="ghmeta">${numTxt(grpCount(g.id))} عضو${g.privacy === 'private' ? ' · مجموعة مقفولة' : ' · مجموعة عامة'}</div>
+      ${g.about ? `<div class="ghabout">${esc(g.about)}</div>` : ''}
+      <div class="ghbtn">${member
+        ? `<button class="gbtn line" data-act="leaveGroup" data-id="${esc(g.id)}">${ic('logout')} مغادرة</button>`
+        : `<button class="gbtn" data-act="joinGroup" data-id="${esc(g.id)}">${ic('group_add')} انضم للمجموعة</button>`}</div>
+    </div>
+    ${member ? `<div class="gcompose">
+        <textarea id="gptext" placeholder="اكتب حاجة للمجموعة..." rows="2">${esc(gpDraft)}</textarea>
+        <button class="gbtn" data-act="gpSend">${ic('send')} انشر</button>
+      </div>` : `<div class="empty-hint">انضم للمجموعة عشان تكتب فيها.</div>`}
+    ${posts.length ? posts.map(p => `<div class="post">
+        <div class="ph"><div class="mav">${p.avatar ? `<img src="${esc(p.avatar)}" alt="">` : esc((p.name || 'م').charAt(0))}</div>
+          <div><div class="nm">${esc(p.name)}</div><div class="ptm">${rel(p.created_at)}</div></div></div>
+        <div class="pbody">${esc(p.body)}</div></div>`).join('')
+      : `<div class="empty-hint">لسه مفيش بوستات في المجموعة.</div>`}
+  </div>`;
+}
+
+function pagesScreen() {
+  const mine = PGF.list.filter(p => pgIsFollower(p.id));
+  const list = pgTab === 'mine' ? mine : PGF.list;
+  const card = (p) => `<div class="gcard">
+      <div class="gtop" data-act="openPage" data-id="${esc(p.id)}">${gcover(p.name)}
+        <div class="ginfo"><div class="gname">${esc(p.name)}</div>
+          <div class="gmeta">${numTxt(pgCount(p.id))} متابع${p.category ? ' · ' + esc(p.category) : ''}${p.about ? ' · ' + esc(p.about) : ''}</div></div></div>
+      <div class="gfoot">
+        ${pgIsFollower(p.id)
+          ? `<button class="gbtn line" data-act="unfollowPage" data-id="${esc(p.id)}">إلغاء المتابعة</button>
+             <button class="gbtn" data-act="openPage" data-id="${esc(p.id)}">${ic('flag')} افتح</button>`
+          : `<button class="gbtn" data-act="followPage" data-id="${esc(p.id)}">${ic('add')} تابع</button>`}
+      </div></div>`;
+  return `<div class="scroll">
+    <div class="chead"><button class="cancel" data-act="go" data-screen="menu">رجوع</button>
+      <div class="ttl">الصفحات</div>
+      <button class="go" data-act="newPage">${ic('add')} أنشئ</button></div>
+    <div class="seg">
+      <div class="s ${pgTab === 'all' ? 'on' : ''}" data-act="pgTab" data-tab="all">كل الصفحات</div>
+      <div class="s ${pgTab === 'mine' ? 'on' : ''}" data-act="pgTab" data-tab="mine">بتتابعها${mine.length ? ' (' + mine.length + ')' : ''}</div>
+    </div>
+    ${list.length ? list.map(card).join('')
+      : `<div class="emptywrap">${EMPTY_ART}<h2>لسه مفيش صفحات</h2>
+         <p>اعمل صفحة لشغلك أو مشروعك، والناس تتابعها وتعرف أخبارك.</p>
+         <button class="btn solid" data-act="newPage">${ic('add')} اعمل أول صفحة</button></div>`}
+  </div>`;
+}
+
+function pageScreen() {
+  const p = pageOpen;
+  if (!p) return `<div class="scroll"><div class="emptywrap"><h2>الصفحة مش موجودة</h2></div></div>`;
+  const follower = pgIsFollower(p.id);
+  const posts = pagePosts;
+  return `<div class="scroll">
+    <div class="chead"><button class="cancel" data-act="go" data-screen="pages">رجوع</button>
+      <div class="ttl">${esc(p.name)}</div><div style="width:52px"></div></div>
+    <div class="ghero">${gcover(p.name)}
+      <div class="ghname">${esc(p.name)}</div>
+      <div class="ghmeta">${numTxt(pgCount(p.id))} متابع${p.category ? ' · ' + esc(p.category) : ''}</div>
+      ${p.about ? `<div class="ghabout">${esc(p.about)}</div>` : ''}
+      <div class="ghbtn">${follower
+        ? `<button class="gbtn line" data-act="unfollowPage" data-id="${esc(p.id)}">إلغاء المتابعة</button>`
+        : `<button class="gbtn" data-act="followPage" data-id="${esc(p.id)}">${ic('add')} تابع الصفحة</button>`}</div>
+    </div>
+    <div class="gcompose">
+      <textarea id="pptext" placeholder="اكتب حاجة على الصفحة..." rows="2">${esc(ppDraft)}</textarea>
+      <button class="gbtn" data-act="ppSend">${ic('send')} انشر</button>
+    </div>
+    ${posts.length ? posts.map(x => `<div class="post">
+        <div class="ph"><div class="mav">${x.avatar ? `<img src="${esc(x.avatar)}" alt="">` : esc((x.name || 'م').charAt(0))}</div>
+          <div><div class="nm">${esc(x.name)}</div><div class="ptm">${rel(x.created_at)}</div></div></div>
+        <div class="pbody">${esc(x.body)}</div></div>`).join('')
+      : `<div class="empty-hint">لسه مفيش بوستات على الصفحة.</div>`}
+  </div>`;
+}
+
+function newGroupSheet() {
+  openSheet(`<h3>مجموعة جديدة</h3>
+    <div class="hint">${ic('info')} أي حد يقدر ينضم، وأنت هتبقى الأدمن.</div>
+    <input id="gn" placeholder="اسم المجموعة" maxlength="60" style="width:100%;height:46px;border-radius:13px;background:var(--seg);padding:0 13px;font-size:13px;font-weight:700;color:var(--ink);margin-bottom:9px">
+    <textarea id="ga" placeholder="عن إيه المجموعة؟ (اختياري)" rows="3" maxlength="300" style="width:100%;border-radius:13px;background:var(--seg);padding:11px 13px;font-size:12.5px;color:var(--ink);margin-bottom:11px"></textarea>
+    <button class="btn solid" data-act="saveGroup">${ic('group_add')} أنشئ المجموعة</button>`);
+}
+function newPageSheet() {
+  openSheet(`<h3>صفحة جديدة</h3>
+    <div class="hint">${ic('info')} صفحة لشغلك أو مشروعك، والناس تتابعها.</div>
+    <input id="pn" placeholder="اسم الصفحة" maxlength="60" style="width:100%;height:46px;border-radius:13px;background:var(--seg);padding:0 13px;font-size:13px;font-weight:700;color:var(--ink);margin-bottom:9px">
+    <input id="pc" placeholder="النوع (مطعم، محل، مشروع…)" maxlength="40" style="width:100%;height:46px;border-radius:13px;background:var(--seg);padding:0 13px;font-size:12.5px;color:var(--ink);margin-bottom:9px">
+    <textarea id="pa" placeholder="عن إيه الصفحة؟ (اختياري)" rows="3" maxlength="300" style="width:100%;border-radius:13px;background:var(--seg);padding:11px 13px;font-size:12.5px;color:var(--ink);margin-bottom:11px"></textarea>
+    <button class="btn solid" data-act="savePage">${ic('add')} أنشئ الصفحة</button>`);
+}
+
+async function loadGroupPosts() {
+  if (!groupOpen) return;
+  try {
+    const rows = await SB.groupPostsList(groupOpen.id);
+    const ids = Array.from(new Set((rows || []).map(r => r.author).filter(Boolean)));
+    let profs = [];
+    try { profs = ids.length ? await SB.profilesByIds(ids) : []; } catch (e) { profs = []; }
+    const byId = {}; profs.forEach(p => { byId[p.id] = p; });
+    groupPosts = (rows || []).map(r => ({ id: r.id, body: r.body || '', created_at: r.created_at, author: r.author,
+      name: (byId[r.author] && byId[r.author].name) || 'عضو لمّة',
+      avatar: (byId[r.author] && byId[r.author].avatar) || '' }));
+  } catch (e) { console.warn('gposts', e); groupPosts = []; }
+  if (screen === 'group') render();
+}
+async function loadPagePosts() {
+  if (!pageOpen) return;
+  try {
+    const rows = await SB.pagePostsList(pageOpen.id);
+    const ids = Array.from(new Set((rows || []).map(r => r.author).filter(Boolean)));
+    let profs = [];
+    try { profs = ids.length ? await SB.profilesByIds(ids) : []; } catch (e) { profs = []; }
+    const byId = {}; profs.forEach(p => { byId[p.id] = p; });
+    pagePosts = (rows || []).map(r => ({ id: r.id, body: r.body || '', created_at: r.created_at, author: r.author,
+      name: (byId[r.author] && byId[r.author].name) || 'عضو لمّة',
+      avatar: (byId[r.author] && byId[r.author].avatar) || '' }));
+  } catch (e) { console.warn('pposts', e); pagePosts = []; }
+  if (screen === 'page') render();
+}
+
 /* ---------------- render ---------------- */
 /* Which bottom-nav tab owns a screen. Screens with no tab of their own
    (menu, saved, friends, requests, chat, post…) keep the tab they were
@@ -1906,7 +2101,15 @@ function navKeyFor(scr) {
   return '';
 }
 
+function applyTheme() {
+  const dark = !!S.dark;
+  document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
+  const m = document.querySelector('meta[name="theme-color"]');
+  if (m) m.setAttribute('content', dark ? '#221A15' : '#FFFFFF');
+}
+
 function render() {
+  applyTheme();
   const app = $('#app');
   const sc0 = document.querySelector('.scroll');
   const keepTop = sc0 ? sc0.scrollTop : 0;
@@ -1932,6 +2135,10 @@ function render() {
   else if (screen === 'post') { body = postScreen(); active = ''; }
   else if (screen === 'live') { app.innerHTML = liveScreen(); bindLiveInput(); return; }
   else if (screen === 'compose') { app.innerHTML = composeScreen(); bindTextarea(); return; }
+  else if (screen === 'groups') { body = groupsScreen(); active = ''; }
+  else if (screen === 'group') { body = groupScreen(); active = ''; }
+  else if (screen === 'pages') { body = pagesScreen(); active = ''; }
+  else if (screen === 'page') { body = pageScreen(); active = ''; }
   else { body = profileScreen(); active = 'profile'; }
   const nk = navKeyFor(screen);
   if (nk) { lastTab = nk; active = nk; } else { active = lastTab || 'home'; }
@@ -1958,6 +2165,12 @@ function render() {
     refreshStories();
   }
   if (screen === 'messages') { refreshInbox(); }
+  if ((screen === 'groups' || screen === 'group') && SB.loggedIn() && Date.now() - GRP.fetchedAt > 20000) {
+    refreshGroups(true).then(() => { if (screen === 'groups' || screen === 'group') render(); });
+  }
+  if ((screen === 'pages' || screen === 'page') && SB.loggedIn() && Date.now() - PGF.fetchedAt > 20000) {
+    refreshPages(true).then(() => { if (screen === 'pages' || screen === 'page') render(); });
+  }
   if (SB.loggedIn() && Date.now() - notifFetchedAt > 60000) {
     notifFetchedAt = Date.now();
     refreshNotifs();
@@ -2907,6 +3120,96 @@ const ACT = {
     }
     S.ads.unshift(Object.assign({ id: 'b' + Date.now(), mine: true }, row));
     save(); closeSheet(); go('market'); toast('الطلب اتنشر في السوق');
+  },
+  /* ---------- مجموعات وصفحات ---------- */
+  grpTab: (d) => { grpTab = d.tab === 'mine' ? 'mine' : 'all'; render(); },
+  pgTab: (d) => { pgTab = d.tab === 'mine' ? 'mine' : 'all'; render(); },
+  newGroup: () => newGroupSheet(),
+  newPage: () => newPageSheet(),
+  saveGroup: async () => {
+    const n = (($('#gn') || {}).value || '').trim();
+    const a = (($('#ga') || {}).value || '').trim();
+    if (!n) { toast('اكتب اسم المجموعة'); return; }
+    const uid = SB.userId();
+    if (!uid) { toast('سجّل دخول الأول'); return; }
+    try {
+      const g = await SB.createGroup({ name: n, about: a || null, owner: uid, privacy: 'public' });
+      if (g && g.id) { try { await SB.joinGroup(g.id, uid, 'owner'); } catch (e) {} }
+      await refreshGroups(true);
+      closeSheet(); go('groups'); toast('المجموعة اتعملت');
+    } catch (e) { toast('مش قادر أعمل المجموعة، جرب تاني'); }
+  },
+  savePage: async () => {
+    const n = (($('#pn') || {}).value || '').trim();
+    const c = (($('#pc') || {}).value || '').trim();
+    const a = (($('#pa') || {}).value || '').trim();
+    if (!n) { toast('اكتب اسم الصفحة'); return; }
+    const uid = SB.userId();
+    if (!uid) { toast('سجّل دخول الأول'); return; }
+    try {
+      const p = await SB.createPage({ name: n, about: a || null, category: c || null, owner: uid });
+      if (p && p.id) { try { await SB.followPage(p.id, uid); } catch (e) {} }
+      await refreshPages(true);
+      closeSheet(); go('pages'); toast('الصفحة اتعملت');
+    } catch (e) { toast('مش قادر أعمل الصفحة، جرب تاني'); }
+  },
+  openGroup: async (d) => {
+    groupOpen = GRP.list.find(g => g.id === d.id) || null;
+    groupPosts = []; gpDraft = ''; screen = 'group'; window.scrollTo(0, 0); render();
+    await loadGroupPosts();
+  },
+  openPage: async (d) => {
+    pageOpen = PGF.list.find(p => p.id === d.id) || null;
+    pagePosts = []; ppDraft = ''; screen = 'page'; window.scrollTo(0, 0); render();
+    await loadPagePosts();
+  },
+  joinGroup: async (d) => {
+    const uid = SB.userId();
+    if (!uid) { toast('سجّل دخول الأول'); return; }
+    try { await SB.joinGroup(d.id, uid, 'member'); await refreshGroups(true); render(); toast('انضميت للمجموعة'); }
+    catch (e) { toast('مش قادر أنضم، جرب تاني'); }
+  },
+  leaveGroup: async (d) => {
+    const uid = SB.userId();
+    if (!uid) return;
+    try { await SB.leaveGroup(d.id, uid); await refreshGroups(true); render(); toast('خرجت من المجموعة'); }
+    catch (e) { toast('مش قادر أخرج، جرب تاني'); }
+  },
+  followPage: async (d) => {
+    const uid = SB.userId();
+    if (!uid) { toast('سجّل دخول الأول'); return; }
+    try { await SB.followPage(d.id, uid); await refreshPages(true); render(); toast('بقيت بتتابع الصفحة'); }
+    catch (e) { toast('مش قادر أتابع، جرب تاني'); }
+  },
+  unfollowPage: async (d) => {
+    const uid = SB.userId();
+    if (!uid) return;
+    try { await SB.unfollowPage(d.id, uid); await refreshPages(true); render(); toast('لغيت المتابعة'); }
+    catch (e) { toast('مش قادر ألغي، جرب تاني'); }
+  },
+  gpSend: async () => {
+    const t = (($('#gptext') || {}).value || '').trim();
+    if (!t) { toast('اكتب حاجة الأول'); return; }
+    if (!groupOpen) return;
+    const uid = SB.userId();
+    if (!uid) { toast('سجّل دخول الأول'); return; }
+    gpDraft = t;
+    try {
+      await SB.addGroupPost({ group_id: groupOpen.id, author: uid, body: t });
+      gpDraft = ''; await loadGroupPosts(); toast('اتنشر في المجموعة');
+    } catch (e) { toast('مش قادر أنشر، جرب تاني'); }
+  },
+  ppSend: async () => {
+    const t = (($('#pptext') || {}).value || '').trim();
+    if (!t) { toast('اكتب حاجة الأول'); return; }
+    if (!pageOpen) return;
+    const uid = SB.userId();
+    if (!uid) { toast('سجّل دخول الأول'); return; }
+    ppDraft = t;
+    try {
+      await SB.addPagePost({ page_id: pageOpen.id, author: uid, body: t });
+      ppDraft = ''; await loadPagePosts(); toast('اتنشر على الصفحة');
+    } catch (e) { toast('مش قادر أنشر، جرب تاني'); }
   },
   call: (d) => { window.location.href = 'tel:' + d.phone; },
 };

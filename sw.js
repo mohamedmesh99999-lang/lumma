@@ -1,5 +1,5 @@
 /* لمّة — service worker (app shell offline, API always live) */
-const V = 'lumma-web-v9';
+const V = 'lumma-web-v10';
 const SHELL = [
   './', 'index.html', 'app.css', 'web.css', 'app.js', 'sb.js', 'web.js', 'web-boot.js',
   'manifest.webmanifest', 'icons.js', 'icon.svg', 'cover.svg',
