@@ -8,9 +8,11 @@
 
 /* ============ لمّة — app styles ============ */
 :root{
-  --nile:var(--nile); --nile-d:var(--nile-d); --nile-soft:var(--nile-soft); --nile-tint:var(--nile-tint);
-  --wheat:var(--wheat); --wheat-soft:var(--wheat-soft); --clay:var(--clay); --clay-soft:var(--clay-soft);
-  --papyrus:#FFFFFF; --card:#FFFFFF; --ink:var(--ink); --muted:var(--muted); --line:var(--line);
+  --nile:#1E4D3B; --nile-d:#143528; --nile-soft:#E7EFE9; --nile-tint:#F1F6F2;
+  --wheat:#C9A24B; --wheat-soft:#F8EFD9; --clay:#B4654A; --clay-soft:#F7E7E1;
+  --papyrus:#FFFFFF; --card:#FFFFFF; --ink:#16241D; --muted:#7E8B83; --line:#ECE7DB;
+  --line-2:#F3F1E9; --ink-2:#22352C; --muted-2:#9AA398; --seg:#F1ECE0;
+  --wheat-ink:#8A6A1E; --clay-ink:#9B3D22;
   --nav-h:66px;
 }
 *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
@@ -295,9 +297,11 @@ img{display:block;max-width:100%}
 .mypost .row .msym{font-size:13px;vertical-align:-2px;margin-left:3px}
 * ============ لمّة — app styles ============ */
 :root{
-  --nile:var(--nile); --nile-d:var(--nile-d); --nile-soft:var(--nile-soft); --nile-tint:var(--nile-tint);
-  --wheat:var(--wheat); --wheat-soft:var(--wheat-soft); --clay:var(--clay); --clay-soft:var(--clay-soft);
-  --papyrus:#FFFFFF; --card:#FFFFFF; --ink:var(--ink); --muted:var(--muted); --line:var(--line);
+  --nile:#1E4D3B; --nile-d:#143528; --nile-soft:#E7EFE9; --nile-tint:#F1F6F2;
+  --wheat:#C9A24B; --wheat-soft:#F8EFD9; --clay:#B4654A; --clay-soft:#F7E7E1;
+  --papyrus:#FFFFFF; --card:#FFFFFF; --ink:#16241D; --muted:#7E8B83; --line:#ECE7DB;
+  --line-2:#F3F1E9; --ink-2:#22352C; --muted-2:#9AA398; --seg:#F1ECE0;
+  --wheat-ink:#8A6A1E; --clay-ink:#9B3D22;
   --nav-h:66px;
 }
 *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
@@ -1212,3 +1216,15 @@ html[data-theme="dark"] .chead .go{background:linear-gradient(140deg,#3E8A68,#21
 html[data-theme="dark"] .btn.solid,
 html[data-theme="dark"] .pbtn.solid{box-shadow:0 5px 12px rgba(0,0,0,.35)}
 html[data-theme="dark"] #app{box-shadow:none}
+
+
+/* ============ فيديو: سبينر وحالة التحميل ============ */
+.vspin{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none;
+  background:rgba(20,32,26,.18);transition:opacity .25s}
+.vspin.off{opacity:0}
+.vspin .spin{width:26px;height:26px;border-width:3px;border-color:rgba(255,255,255,.45);border-top-color:#fff}
+.verr{background:rgba(20,32,26,.78);color:#FAF7F0;font-size:11px;font-weight:700;padding:7px 12px;border-radius:10px}
+.pvideo,.reel{position:relative}
+.pwho .gcover{width:40px;height:40px;border-radius:12px;font-size:15px}
+.gcover img{width:100%;height:100%;object-fit:cover;border-radius:inherit}
+.ghero .gcover{width:64px;height:64px;border-radius:19px;font-size:23px;margin:0 auto 9px}
